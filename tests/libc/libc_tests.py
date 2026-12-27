@@ -300,10 +300,10 @@ def check_binding_annotations(abi, functions):
 	for name, slot, spelling in (("gettimeofday", 0, "ptr(%Timeval)"), ("gettimeofday", 1, "ptr"),
 			("getitimer", 1, "ptr(%Itimerval)"), ("setitimer", 1, "ptr(&const %Itimerval)"),
 			("setitimer", 2, "ptr(%Itimerval)"), ("utimes", 0, "ptr(&const i8)"),
-			("utimes", 1, "ptr(&const %Timeval)"), ("clock_gettime", 1, "ptr"), ("clock_getres", 1, "ptr(%Timespec)"),
+			("utimes", 1, "ptr(&const %Timeval)"), ("clock_gettime", 1, "ptr(%Timespec)"), ("clock_getres", 1, "ptr(%Timespec)"),
 			("timespec_get", 0, "ptr(%Timespec)"), ("time", 0, "ptr(i64)"), ("mktime", 0, "ptr(%Tm)"),
 			("strftime", 0, "ptr(i8)"), ("strftime", 2, "ptr(&const i8)"), ("strftime", 3, "ptr(&const %Tm)")):
-		# Preserve the raw timing buffer and the typed calendar arguments.
+		# Check the clock and calendar output types before LLVM erases their pointees.
 		argument(name, slot, spelling)
 	for name, slot, spelling in (("getaddrinfo", 1, "ptr(&const i8)"), ("getaddrinfo", 2, "ptr(&const i8)"),
 			("getaddrinfo", 3, "ptr(&const %Addrinfo)"), ("getaddrinfo", 4, "ptr(ptr(%Addrinfo))"),
@@ -382,9 +382,8 @@ def check_binding_annotations(abi, functions):
 	accessor = "__error" if sys.platform == "darwin" else "__errno_location"
 	if functions[accessor]["return"].get("spelling") != "ptr(i32)" or functions["getenv"]["return"].get("spelling") != "ptr(i8)":
 		sys.exit("native_c_bindings: changed errno or environment result pointer")
-	if sys.platform == "darwin" and functions["_NSGetExecutablePath"]["parameters"][1]["type"].get("spelling") != "ptr(i32)":
-		# The buffer capacity is a writable 32-bit slot on Darwin.
-		sys.exit("native_c_bindings: changed executable path capacity pointer")
+	if sys.platform == "darwin":
+		parameters("_NSGetExecutablePath", ["ptr(i8)", "ptr(i32)"])
 	# The XLLC destination and result are opaque, whereas C uses char *.
 	parameters("realpath", ["ptr(&const i8)", "ptr"])
 
@@ -498,6 +497,8 @@ def check_consumers(driver, env):
 	result = subprocess.run([driver, "check", path, *binding_args(), "--json"],
 		env=env, capture_output=True, timeout=30)
 	expected = path.with_suffix(".expected").read_text().splitlines()
+	if sys.platform == "darwin":
+		expected.append("argument_type_mismatch %words")
 	check_rejections(result, path, [line for line in expected if line and not line.startswith("#")])
 
 
