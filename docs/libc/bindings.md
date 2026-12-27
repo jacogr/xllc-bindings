@@ -438,6 +438,8 @@ status separately. A close error still consumes the stream. A successful
 Check its result manually and pass a non-null stream to `@closedir`. On failure the caller keeps the descriptor.
 `@dirfd` borrows the descriptor. Leave closing and repositioning to the stream.
 
+`@readdir` returns a borrowed `ptr(&const i8)`. The address derived with
+`&addr(~entry[&DirentNameOffset])` also provides read-only access.
 Clear errno before `@readdir` to distinguish a null result at end of directory
 (errno still zero) from an error. Read the name at `&DirentNameOffset` and
 the type byte at `&DirentTypeOffset`. Allow `&DT_UNKNOWN`. Treat the entry as

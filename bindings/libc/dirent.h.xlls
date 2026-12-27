@@ -12,7 +12,7 @@ declare i32 @dirfd(ptr(%DIR))
 
 ; Treat the borrowed bytes as read-only until the next read, reposition or close.
 ; A null result means end of directory or error. Clear errno before reading to distinguish them.
-declare ptr(i8) @readdir(ptr(%DIR))
+declare ptr(&const i8) @readdir(ptr(%DIR))
 ; Return to the beginning of the stream.
 declare void @rewinddir(ptr(%DIR))
 ; Save an opaque position for this stream.

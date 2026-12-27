@@ -488,7 +488,9 @@ compares the two imported byte offsets with C `offsetof` and checks four
 Darwin arm64 uses size 1048, alignment 8 and offsets 20 and 21 for `d_type`
 and `d_name`. Both glibc targets use size 280, alignment 8 and offsets 18
 and 19. The stream uses opaque `%DIR`. The borrowed entry from
-`readdir` remains a `ptr(i8)`.
+`readdir` uses `ptr(&const i8)`. The native caller copies the terminated name
+before closing the stream. The rejection fixture checks writes through both
+the returned pointer and the derived name address.
 
 ### File status and timestamps
 
