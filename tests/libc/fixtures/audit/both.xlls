@@ -1,0 +1,11 @@
+; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+&import "maintained.xlls" { @tmpfile }
+&import "streams.xlls" { @fgetc }
+; Exercise the generated consumer with a stream from another provider.
+define i32 @example() {
+	%file = @tmpfile()
+	%value = @fgetc(%file)
+	ret i32 %value
+}

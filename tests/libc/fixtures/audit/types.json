@@ -1,0 +1,38 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "cases": {
+    "example": {
+      "declaration": "declare i32 @example(ptr(ptr(&const i8)), ptr(&const ptr(i8)), ptr, i64, ptr, ptr, ...)",
+      "abi": "i32(ptr, ptr, ptr, i64, ptr, ptr, ...)",
+      "reasons": ["opaque callback", "opaque record"]
+    },
+    "sample": {
+      "declaration": "declare i32 @sample(ptr(ptr(&const %FILE)), ptr(&const ptr(%FILE)), ptr(ptr(%DIR)), ptr(&const %DIR))",
+      "abi": "i32(ptr, ptr, ptr, ptr)"
+    },
+    "unknown": {"declaration": "declare i32 @unknown(ptr)", "abi": "i32(ptr)", "reasons": ["opaque record"]},
+    "visit": {
+      "declaration": "declare void @visit(ptr(i32 (ptr(ptr(&const i8)), ptr(&const ptr(i8)))))",
+      "abi": "void(ptr)"
+    },
+    "typed": {"declaration": "declare void @typed(ptr(ptr(i32) (i32)))", "abi": "void(ptr)"},
+    "bare": {
+      "declaration": "declare void @bare(ptr)",
+      "abi": "void(ptr)",
+      "reasons": ["opaque callback", "ambiguous unannotated pointer result"]
+    },
+    "empty": {
+      "declaration": "declare void @empty(ptr)",
+      "abi": "void(ptr)",
+      "reasons": ["opaque callback", "ambiguous unannotated pointer result"]
+    },
+    "log_event": {"declaration": "declare void @log_event(ptr)", "abi": "void(ptr)", "reasons": ["opaque callback"]},
+    "narrow": {"declaration": "declare void @narrow(ptr)", "abi": "void(ptr)", "reasons": ["opaque callback"]},
+    "special": {"declaration": "declare void @special(ptr)", "abi": "void(ptr)", "reasons": ["opaque callback"]},
+    "restricted": {"declaration": "declare void @restricted(ptr)", "abi": "void(ptr)", "reasons": ["opaque callback"]},
+    "unsupported": {"declaration": null, "abi": null, "reasons": ["unrepresentable type: struct Object"]},
+    "single": {"declaration": "declare float @single(float, ptr(float))", "abi": "float(float, ptr)"},
+    "twice": {"declaration": "declare double @twice(double, ptr(double))", "abi": "double(double, ptr)"}
+  }
+}

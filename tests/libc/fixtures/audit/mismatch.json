@@ -1,0 +1,11 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "cases": {
+    "width.string.h.xlls": {"header": "string.h", "bound": {"strlen": {"status": "mismatch"}}},
+    "owned.stdio.h.xlls": {
+      "header": "stdio.h",
+      "bound": {"fclose": {"status": "mismatch", "ownership": {"parameters": {"1": "&owned"}}}}
+    }
+  }
+}

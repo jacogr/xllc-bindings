@@ -17,12 +17,24 @@ from unittest.mock import patch
 
 AUDIT = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/libc/bindings-audit.py"))
 CLANG = os.environ.get("CLANG") or str(Path(os.environ.get("LLVM_BIN", "")) / "clang")
-FIXTURE = """#include <stddef.h>
-struct Handle;
-typedef int (*Callback)(char *const *, unsigned long, ...);
-int example(const char **, char *const *, void *, size_t, struct Handle *, Callback, ...);
-int example(const char **, char *const *, void *, size_t, struct Handle *, Callback, ...);
-"""
+FIXTURES = Path(__file__).with_name("fixtures") / "audit"
+
+
+def cases(name):
+	"""Read independent expectations without saving host-specific Clang output."""
+	return json.loads((FIXTURES / name).read_text())["cases"]
+
+
+class AuditCase(unittest.TestCase):
+	def assertFields(self, actual, expected, path=""):
+		"""Compare selected fields, requiring exact ownership slot maps."""
+		if isinstance(expected, dict) and not path.endswith("/parameters"):
+			self.assertIsInstance(actual, dict, path)
+			for key, value in expected.items():
+				self.assertIn(key, actual, path)
+				self.assertFields(actual[key], value, f"{path}/{key}")
+		else:
+			self.assertEqual(actual, expected, path)
 
 
 def unwrap(node):
@@ -53,23 +65,13 @@ class TargetGuards(unittest.TestCase):
 
 	def test_nested_profiles(self):
 		"""Retain original byte ranges only for the selected OS and architecture."""
-		source = b"""&cfg(os = "darwin") {
-; @skip apple
-}
-&cfg(os = "linux") {
-&cfg(arch = "aarch64") {
-&const ARM = 1
-}
-&cfg(arch = "x86_64") {
-; @skip intel
-}
-}
-"""
+		source = (FIXTURES / "profiles.xlls").read_bytes()
+		preamble = source.split(b"&cfg", 1)[0]
 		for profile, expected in [(("darwin", "aarch64"), b"; @skip apple"),
 				(("linux", "aarch64"), b"&const ARM = 1"), (("linux", "x86_64"), b"; @skip intel")]:
 			# Include the full active statement and exclude both inactive arms.
 			ranges = AUDIT["SOURCE"]["selected_ranges"](source, "example", profile)
-			self.assertEqual(b"".join(source[a:b] for a, b in ranges).strip(), expected)
+			self.assertEqual(b"".join(source[a:b] for a, b in ranges).removeprefix(preamble).strip(), expected)
 
 	def test_invalid_profile_and_selector(self):
 		"""Reject unknown profiles and values from the wrong selector."""
@@ -80,7 +82,7 @@ class TargetGuards(unittest.TestCase):
 			list(select(b'&cfg(arch = "linux") {}', "example", ("linux", "aarch64")))
 
 
-class TypeRecovery(unittest.TestCase):
+class TypeRecovery(AuditCase):
 	"""Check real compiler evidence alongside intentionally incomplete AST fragments."""
 
 	@classmethod
@@ -89,6 +91,32 @@ class TypeRecovery(unittest.TestCase):
 		AUDIT["WORK"].mkdir(parents=True, exist_ok=True)
 		cls.types = {}
 		cls.profile, _, cls.addresses, cls.ir = AUDIT["probe"](CLANG, types=cls.types)
+
+		def compile_c(text, *args):
+			return subprocess.run([CLANG, *cls.profile["flags"], *args, "-x", "c", "-"],
+				input=text, capture_output=True, text=True, check=True)
+
+		source = (FIXTURES / "types.c").read_text()
+		pre = compile_c(source, "-E", "-dM")
+		macros = dict(re.findall(r"^#define (\w+) (.*)$", pre.stdout, re.M))
+		cls.expected = cases("types.json")
+		# Request a repeated name as well as a repeated C declaration.
+		names = [*cls.expected, "example"]
+		cls.trees = AUDIT["recover_types"](compile_c, source, names, macros)
+
+	def test_candidates(self):
+		"""Check qualified declarations, lowered signatures and required review reasons."""
+		self.assertEqual(list(self.trees), list(self.expected))
+		for name, expected in self.expected.items():
+			with self.subTest(name=name):
+				reasons = []
+				draft = AUDIT["candidate"]("@" + name, self.trees[name], reasons)
+				self.assertEqual(draft, (expected["declaration"], expected["abi"]))
+				if "reasons" in expected:
+					for reason in expected["reasons"]:
+						self.assertIn(reason, reasons)
+				else:
+					self.assertEqual(reasons, [])
 
 	def test_pilot(self):
 		"""Recover only reviewed names and independently check the three bound prototypes."""
@@ -107,11 +135,6 @@ class TypeRecovery(unittest.TestCase):
 
 	def test_recursive(self):
 		"""Keep pointer and pointee const distinct through records, aliases and callbacks."""
-		def compile_c(text, *args):
-			"""Use the same language, SDK and target as the audit."""
-			return subprocess.run([CLANG, *self.profile["flags"], *args, "-x", "c", "-"],
-				input=text, capture_output=True, text=True, check=True)
-
 		def chain(node):
 			"""Read qualifier evidence without consulting the complete display spelling."""
 			result = []
@@ -122,11 +145,7 @@ class TypeRecovery(unittest.TestCase):
 			self.assertEqual((node["spelling"], node["bits"]), ("char", 8))
 			return result
 
-		pre = compile_c(FIXTURE, "-E", "-dM")
-		macros = dict(re.findall(r"^#define (\w+) (.*)$", pre.stdout, re.M))
-		types = AUDIT["recover_types"](compile_c, FIXTURE, ["example", "example"], macros)
-		self.assertEqual(list(types), ["example"])
-		tree = types["example"]
+		tree = self.trees["example"]
 		self.assertTrue(tree["variadic"])
 		left, right, erased, size, record, callback = tree["parameters"]
 		self.assertEqual(chain(left), ["PointerType", "PointerType", ["const"]])
@@ -143,25 +162,18 @@ class TypeRecovery(unittest.TestCase):
 		self.assertEqual(chain(proto["parameters"][0]), chain(right))
 		self.assertEqual((proto["result"]["bits"], proto["result"]["signed"]), (32, True))
 
-		reasons = []
-		draft, abi = AUDIT["candidate"]("@example", tree, reasons)
-		self.assertEqual(draft, "declare i32 @example(ptr(ptr(&const i8)), ptr(&const ptr(i8)), ptr, i64, ptr, ptr, ...)")
-		self.assertEqual(abi, "i32(ptr, ptr, ptr, i64, ptr, ptr, ...)")
-		self.assertIn("opaque callback", reasons)
-		self.assertIn("opaque record", reasons)
-
 	def test_floating_slots(self):
 		"""Distinguish floating results and fixed arguments from same-width integers."""
 		macros = {"__CHAR_BIT__": "8", "__SIZEOF_FLOAT__": "4", "__SIZEOF_DOUBLE__": "8",
 			"__SIZEOF_LONG_DOUBLE__": "8"}
-		for spelling, integer in (("float", "i32"), ("double", "i64")):
+		for name, spelling, integer in (("single", "float", "i32"), ("twice", "double", "i64")):
 			# Source recovery and the ABI comparison must agree on the register class.
-			node = AUDIT["type_tree"](dict(kind="BuiltinType", type={"qualType": spelling}), macros)
+			node = self.trees[name]["result"]
 			self.assertEqual(AUDIT["render_type"](node, []), (spelling, spelling))
 			self.assertTrue(AUDIT["source_matches"](node, dict(spelling=spelling)))
 			self.assertFalse(AUDIT["source_matches"](node, dict(spelling=integer)))
 			self.assertEqual(AUDIT["render_type"](node, [], parameter=True), (spelling, spelling))
-			pointer = dict(kind="PointerType", inner=node)
+			pointer = self.trees[name]["parameters"][1]
 			self.assertEqual(AUDIT["render_type"](pointer, [], parameter=True), (f"ptr({spelling})", "ptr"))
 			wrong = dict(kind="pointer", element=dict(spelling=integer))
 			self.assertFalse(AUDIT["source_matches"](pointer, wrong))
@@ -181,14 +193,6 @@ class TypeRecovery(unittest.TestCase):
 			self.assertIn("review", node)
 			self.assertEqual(AUDIT["render_type"](node, []), (None, None))
 			self.assertFalse(AUDIT["source_matches"](node, dict(spelling="i64")))
-
-	def test_unsupported(self):
-		"""Reject unrepresentable values without inferring an ABI from the display text."""
-		reasons = []
-		tree = dict(kind="FunctionProtoType", result=dict(kind="RecordType", spelling="struct Object"),
-			parameters=[], variadic=False)
-		self.assertEqual(AUDIT["candidate"]("@unsupported", tree, reasons), (None, None))
-		self.assertIn("unrepresentable type: struct Object", reasons)
 
 	def test_roots(self):
 		"""Ignore unrelated matches, deduplicate equivalent roots and retain gaps explicitly."""
@@ -231,56 +235,35 @@ class TypeRecovery(unittest.TestCase):
 		self.assertEqual(param["qualifiers"], ["volatile"])
 		self.assertEqual(param["inner"]["bits"], 8)
 
-
 	def test_handles(self):
 		"""Retain slot const and public handle identities without adopting private layouts."""
-		def compile_c(text, *args):
-			"""Use the same SDK for the public handles and unknown record."""
-			return subprocess.run([CLANG, *self.profile["flags"], *args, "-x", "c", "-"],
-				input=text, capture_output=True, text=True, check=True)
-
-		source = """#include <stdio.h>
-#include <dirent.h>
-typedef struct Hidden Other;
-int sample(const FILE **, FILE *const *, DIR **, const DIR *);
-int unknown(Other *);
-"""
-		pre = compile_c(source, "-E", "-dM")
-		macros = dict(re.findall(r"^#define (\w+) (.*)$", pre.stdout, re.M))
-		trees = AUDIT["recover_types"](compile_c, source, ["sample", "unknown"], macros)
-		reasons = []
-		draft, _ = AUDIT["candidate"]("@sample", trees["sample"], reasons)
-		self.assertEqual(reasons, [])
-		self.assertEqual(draft, "declare i32 @sample(ptr(ptr(&const %FILE)), ptr(&const ptr(%FILE)), ptr(ptr(%DIR)), ptr(&const %DIR))")
-		rows = dict(sample=dict(declaration=draft, category="missing"))
+		rows = {}
+		for name in ("sample", "typed"):
+			draft, _ = AUDIT["candidate"]("@" + name, self.trees[name], [])
+			rows[name] = dict(declaration=draft, category="missing")
 		definitions = AUDIT["opaque_declarations"](rows)
 		self.assertEqual(definitions, "%FILE = type opaque\n%DIR = type opaque\n")
 		path = AUDIT["WORK"] / "handles.xlls"
-		path.write_text(definitions + draft + "\n")
+		path.write_text(definitions + "".join(row["declaration"] + "\n" for row in rows.values()))
 		doc = json.loads(subprocess.check_output([AUDIT["XLLC"], "inspect", path, "--json"]))
-		item = next(item for item in doc["declarations"] if item["name"] == "@sample")
-		self.assertTrue(AUDIT["prototype_matches"](trees["sample"], item))
+		items = {item["name"]: item for item in doc["declarations"]}
+		for name in rows:
+			self.assertTrue(AUDIT["prototype_matches"](self.trees[name], items["@" + name]))
+		item = items["@sample"]
 		item["parameters"][3]["type"]["element"]["name"] = "%FILE"
-		self.assertFalse(AUDIT["prototype_matches"](trees["sample"], item))
-		self.assertEqual(AUDIT["candidate"]("@unknown", trees["unknown"], reasons)[0], "declare i32 @unknown(ptr)")
-		self.assertIn("opaque record", reasons)
+		self.assertFalse(AUDIT["prototype_matches"](self.trees["sample"], item))
 
 	def test_assembly(self):
 		"""Verify a wrong pointer depth and a wrong return against real independent objects."""
-		rows = {
-			"strlen": dict(declaration="declare i64 @strlen(ptr(ptr(&const i8)))", category="annotation"),
-			"strcmp": dict(declaration="declare i64 @strcmp(ptr(&const i8), ptr(&const i8))", category="annotation"),
-			"memmove": dict(declaration="declare ptr @memmove(ptr, ptr(&const), i64)", category="missing"),
-		}
+		expected = cases("assembly.json")
+		rows = {name: dict(declaration=row["declaration"], category=row["category"]) for name, row in expected.items()}
 		for name, row in rows.items():
 			# Feed the verifier altered declarations without changing Clang's evidence.
 			row.update(type=self.types[name], clang_symbol=self.addresses[name], reasons=[])
 		report = dict(host=self.profile, suggestions=rows, bound={}, missing=["memmove", "strchr"])
 		AUDIT["verify_suggestions"](report, CLANG, self.ir)
-		self.assertEqual(rows["strlen"]["verification"], "source mismatch")
-		self.assertEqual(rows["strlen"]["evidence"]["status"], "matched")
-		self.assertEqual(rows["strcmp"]["verification"], "mismatch")
-		self.assertEqual(rows["memmove"]["verification"], "verified")
+		for name, row in expected.items():
+			self.assertFields(rows[name], row["expected"], name)
 		self.assertEqual(report["verification"]["verified_missing"], 1)
 		self.assertEqual(report["verification"]["missing"], 2)
 		self.assertEqual(report["verification"]["verified_annotations"], 0)
@@ -337,7 +320,7 @@ int unknown(Other *);
 		self.assertEqual(redirect["clang_abi"], redirect["xllc_abi"])
 
 
-class CallbackSuggestions(unittest.TestCase):
+class CallbackSuggestions(AuditCase):
 	"""Check both sides of callback erasure with real Clang and XLLC probes."""
 
 	@patch.dict(AUDIT["PILOTS"], {"stdlib.h": AUDIT["ABI"]["CALLBACKS"]})
@@ -352,17 +335,13 @@ class CallbackSuggestions(unittest.TestCase):
 			report = AUDIT["audit"](CLANG, path, suggest=True, header="stdlib.h")
 			self.assertEqual(path.read_text(), "")
 		rows = report["suggestions"]
-		compare = "ptr(i32 (ptr(&const), ptr(&const)))"
-		self.assertEqual(rows["qsort"]["declaration"], f"declare void @qsort(ptr, i64, i64, {compare})")
-		self.assertEqual(rows["bsearch"]["declaration"],
-			f"declare ptr @bsearch(ptr(&const), ptr(&const), i64, i64, {compare})")
+		self.assertFields(rows, cases("reports.json")["comparators"])
 		for row in rows.values():
 			# Neither the object symbol nor an opaque LLVM pointer proves the comparator type.
 			self.assertEqual(row["verification"], "verified")
 			self.assertTrue(row["evidence"]["source_matches"])
 			self.assertEqual(row["evidence"]["clang_abi"], row["evidence"]["xllc_abi"])
 			self.assertEqual(row["evidence"]["clang_abi"]["arguments"][-1], "ptr")
-		self.assertEqual(rows["bsearch"]["category"], "review")
 		self.assertIn("result may alias protected input", rows["bsearch"]["reasons"])
 		self.assertEqual(report["verification"]["verified_missing"], 1)
 		self.assertIn("@qsort(", AUDIT["review_text"](report))
@@ -370,6 +349,7 @@ class CallbackSuggestions(unittest.TestCase):
 
 		row = rows["qsort"]
 		draft = row["declaration"]
+		compare = "ptr(i32 (ptr(&const), ptr(&const)))"
 		for wrong in ("i64 (ptr(&const), ptr(&const))", "i32 (ptr(&const))",
 				"i32 (ptr, ptr(&const))", "i32 (ptr(&const i32), ptr(&const))"):
 			# Corrupt only the source signature. The outer call still has its original ABI.
@@ -380,65 +360,15 @@ class CallbackSuggestions(unittest.TestCase):
 				self.assertEqual(row["verification"], "source mismatch")
 				self.assertEqual(row["category"], "review")
 
-	def test_callback_limits(self):
-		"""Keep unsupported prototypes opaque and preserve qualifiers on nested slots."""
-		def compile_c(text, *args):
-			"""Use a standalone C11 input without SDK dependencies."""
-			return subprocess.run([CLANG, "-std=c11", *args, "-x", "c", "-"], input=text,
-				capture_output=True, text=True, check=True)
 
-		source = """typedef int (*Read)(const char **, char *const *);
-void visit(Read);
-void typed(int *(*)(int));
-void bare(void *(*)(int));
-void empty(void *(*)(void));
-void log_event(int (*)(int, ...));
-void narrow(char (*)(int));
-void special(int (* __attribute__((preserve_most)))(int));
-void restricted(int (*)(volatile int *));
-"""
-		pre = compile_c(source, "-E", "-dM")
-		macros = dict(re.findall(r"^#define (\w+) (.*)$", pre.stdout, re.M))
-		names = ["visit", "typed", "bare", "empty", "log_event", "narrow", "special", "restricted"]
-		trees = AUDIT["recover_types"](compile_c, source, names, macros)
-		reasons = []
-		self.assertEqual(AUDIT["candidate"]("@visit", trees["visit"], reasons),
-			("declare void @visit(ptr(i32 (ptr(ptr(&const i8)), ptr(&const ptr(i8)))))", "void(ptr)"))
-		self.assertEqual(reasons, [])
-		# An annotated result leaves a distinct group for the parameter list.
-		draft, abi = AUDIT["candidate"]("@typed", trees["typed"], reasons)
-		self.assertEqual((draft, abi), ("declare void @typed(ptr(ptr(i32) (i32)))", "void(ptr)"))
-		self.assertEqual(reasons, [])
-		AUDIT["WORK"].mkdir(parents=True, exist_ok=True)
-		path = AUDIT["WORK"] / "typed-result.xlls"
-		path.write_text(draft + "\n")
-		doc = json.loads(subprocess.check_output([AUDIT["XLLC"], "inspect", path, "--json"]))
-		self.assertTrue(AUDIT["prototype_matches"](trees["typed"], doc["declarations"][0]))
-		for name in names[2:]:
-			# Never promote a partial callback shape to a structural declaration.
-			with self.subTest(name=name):
-				reasons = []
-				self.assertEqual(AUDIT["candidate"]("@" + name, trees[name], reasons),
-					(f"declare void @{name}(ptr)", "void(ptr)"))
-				self.assertIn("opaque callback", reasons)
-				if name in ("bare", "empty"):
-					# Neither an empty group nor a single argument disambiguates ptr.
-					self.assertIn("ambiguous unannotated pointer result", reasons)
-
-
-class Suggestions(unittest.TestCase):
+class Suggestions(AuditCase):
 	"""Check the development CLI against controlled binding inputs."""
 
 	def setUp(self):
 		"""Keep the expected suggestion categories independent of maintained coverage."""
 		AUDIT["WORK"].mkdir(parents=True, exist_ok=True)
-		directory = tempfile.TemporaryDirectory(dir=AUDIT["WORK"])
-		self.addCleanup(directory.cleanup)
-		self.strings = Path(directory.name) / "string.h.xlls"
-		self.strings.write_text("declare i64 @strlen(ptr)\ndeclare ptr @memcpy(ptr, ptr, i64)\n"
-			"declare ptr @memmove(ptr, ptr(&const), i64)\n; @skip memset — fixture omission\n")
-		self.streams = Path(directory.name) / "stdio.h.xlls"
-		self.streams.write_text("%FILE = type opaque\ndeclare ptr(%FILE) @tmpfile()\ndeclare i32 @fclose(ptr(%FILE))\n")
+		self.strings = FIXTURES / "string.h.xlls"
+		self.streams = FIXTURES / "stdio.h.xlls"
 
 	def test_ownership(self):
 		"""Compare native prototypes while retaining source-only transfer semantics."""
@@ -446,10 +376,7 @@ class Suggestions(unittest.TestCase):
 		before = path.read_bytes()
 		contracts = {}
 		_, _, ir = AUDIT["binding"](path, contracts=contracts)
-		self.assertEqual(contracts["@resize_nonzero"]["parameters"], {"1": "&owned(success)"})
-		self.assertEqual(contracts["@release_slot"]["parameters"], {"1": "&owned &ref"})
-		self.assertEqual(contracts["@dup"]["failure_sentinel"], "-1")
-		self.assertEqual(contracts["@malloc"]["failure_sentinel"], "null")
+		self.assertFields(contracts, cases("reports.json")["ownership"])
 		self.assertNotIn("@open", contracts)
 		for header, names in (("stdlib.h", ["malloc", "free"]), ("unistd.h", ["dup", "close"]),
 				("fcntl.h", ["open"])):
@@ -460,9 +387,6 @@ class Suggestions(unittest.TestCase):
 				# Audit metadata must follow the physical symbol through expansion.
 				self.assertEqual(report["bound"][name].get("ownership"), contracts.get("@" + name))
 		self.assertIn("...", AUDIT["signatures"](ir, extended=True)["@open"])
-		for name in ("free", "close"):
-			# Consumption of unnamed pointer and integer arguments uses the same slot.
-			self.assertEqual(contracts["@" + name]["parameters"], {"1": "&owned"})
 
 		report = json.loads(self.command("--suggest", "--header", "stdio.h", "--json", "--binding", path))
 		target = next(iter(AUDIT["compare_pilots"]([report])["targets"].values()))
@@ -476,22 +400,14 @@ class Suggestions(unittest.TestCase):
 			self.assertEqual(row["current"], contracts["@" + name]["declaration"])
 		self.assertEqual(path.read_bytes(), before)
 
-	def test_owned_mismatch(self):
-		"""Retain the authored transfer even when Clang rejects the physical width."""
-		self.streams.write_text("declare i64 @fclose(&owned ptr)\n")
-		with self.assertRaises(subprocess.CalledProcessError) as error:
-			self.command("--header", "stdio.h", "--binding", self.streams)
-		row = json.loads(error.exception.output)["bound"]["fclose"]
-		self.assertEqual(row["status"], "mismatch")
-		self.assertEqual(row["ownership"]["parameters"], {"1": "&owned"})
-
 	def test_mismatch(self):
-		"""Reject an incorrect lowered signature even when its public name matches."""
-		self.strings.write_text("declare i32 @strlen(ptr)\n")
-		with self.assertRaises(subprocess.CalledProcessError) as error:
-			self.command("--binding", self.strings)
-		self.assertEqual(error.exception.returncode, 1)
-		self.assertEqual(json.loads(error.exception.output)["bound"]["strlen"]["status"], "mismatch")
+		"""An ABI error must still expose any authored ownership contract."""
+		for filename, expected in cases("mismatch.json").items():
+			with self.subTest(filename=filename):
+				with self.assertRaises(subprocess.CalledProcessError) as error:
+					self.command("--header", expected["header"], "--binding", FIXTURES / filename)
+				self.assertEqual(error.exception.returncode, 1)
+				self.assertFields(json.loads(error.exception.output), expected)
 
 	def command(self, *args):
 		"""Collect stdout exactly as a developer or JSON consumer would receive it."""
@@ -532,17 +448,11 @@ class Suggestions(unittest.TestCase):
 		self.assertEqual(report["counts"]["verified"], len(report["bound"]))
 		self.assertEqual(set(rows), set(AUDIT["REVIEWED"]))
 		missing, annotations = draft.split("; Existing annotation improvements")
-		self.assertEqual(rows["memmove"]["category"], "unchanged")
-		self.assertEqual(rows["memset"]["category"], "skipped")
-		self.assertIn("declare i32 @memcmp(ptr(&const), ptr(&const), i64)", missing)
-		self.assertIn("declare i64 @strlen(ptr(&const i8))", annotations)
-		self.assertEqual(rows["strlen"]["current"], "declare i64 @strlen(ptr)")
-		self.assertEqual(rows["strlen"]["category"], "annotation")
+		expected = cases("reports.json")[path.name]
+		self.assertFields(rows, expected)
+		self.assertIn(expected["memcmp"]["declaration"], missing)
+		self.assertIn(expected["strlen"]["declaration"], annotations)
 		self.assertEqual(rows["strlen"]["predicted_signature"], rows["strlen"]["clang_signature"])
-		self.assertEqual(rows["strlen"]["verification"], "verified")
-		self.assertEqual(rows["strchr"]["verification"], "unverified")
-		self.assertEqual(rows["memcpy"]["declaration"], "declare ptr @memcpy(ptr, ptr(&const), i64)")
-		self.assertEqual(rows["strchr"]["category"], "review")
 		self.assertNotIn("@strchr(", draft)
 		self.assertIn("alias protected input", draft)
 
@@ -550,10 +460,7 @@ class Suggestions(unittest.TestCase):
 		"""Combine a generated stream provider with a separate opaque FILE identity."""
 		report = json.loads(self.command("--suggest", "--header", "stdio.h", "--json", "--binding", self.streams))
 		self.assertEqual(set(report["bound"]), {"tmpfile", "fclose"})
-		rows = report["suggestions"]
-		self.assertEqual(rows["tmpfile"]["category"], "unchanged")
-		self.assertEqual(rows["fclose"]["current"], "declare i32 @fclose(ptr(%FILE))")
-		self.assertEqual(rows["fgetc"]["verification"], "verified")
+		self.assertFields(report["suggestions"], cases("reports.json")[self.streams.name])
 		draft = AUDIT["review_text"](report)
 		self.assertEqual(draft.count("%FILE = type opaque"), 1)
 		with tempfile.TemporaryDirectory(dir=AUDIT["WORK"]) as directory:
@@ -561,15 +468,7 @@ class Suggestions(unittest.TestCase):
 			(root / "streams.xlls").write_text(draft)
 			(root / "maintained.xlls").write_bytes(self.streams.read_bytes())
 			path = root / "both.xlls"
-			path.write_text("""&import "maintained.xlls" { @tmpfile }
-&import "streams.xlls" { @fgetc }
-; Exercise the generated consumer with a stream from another provider.
-define i32 @example() {
-	%file = @tmpfile()
-	%value = @fgetc(%file)
-	ret i32 %value
-}
-""")
+			path.write_bytes((FIXTURES / "both.xlls").read_bytes())
 			expanded = subprocess.check_output([AUDIT["XLLC"], "expand", path], text=True)
 			self.assertEqual(expanded.count("%FILE = type opaque"), 1)
 			subprocess.run([CLANG, "-x", "ir", "-c", "-", "-o", root / "both.o"], input=expanded,
@@ -613,80 +512,58 @@ define i32 @example() {
 
 	def test_conflict(self):
 		"""Surface contradictory and stale skips while preserving the audit failure."""
-		AUDIT["WORK"].mkdir(parents=True, exist_ok=True)
-		with tempfile.TemporaryDirectory(dir=AUDIT["WORK"]) as directory:
-			path = Path(directory) / "conflict.xlls"
-			path.write_text("declare i64 @strlen(ptr)\n; @skip strlen — conflict\n; @skip old_name — removed\n")
-			with self.assertRaises(subprocess.CalledProcessError) as error:
-				self.command("--suggest", "--binding", path)
-			self.assertEqual(error.exception.returncode, 1)
-			self.assertIn("binding conflicts with skip", error.exception.output)
-			self.assertIn("stale skip old_name", error.exception.output)
-			self.assertNotIn("@strlen(", error.exception.output)
+		with self.assertRaises(subprocess.CalledProcessError) as error:
+			self.command("--suggest", "--binding", FIXTURES / "conflict.xlls")
+		self.assertEqual(error.exception.returncode, 1)
+		self.assertIn("binding conflicts with skip", error.exception.output)
+		self.assertIn("stale skip old_name", error.exception.output)
+		self.assertNotIn("@strlen(", error.exception.output)
 
 	def test_additive_aliases(self):
 		"""Additional names leave the physical declaration and ownership visible."""
-		AUDIT["WORK"].mkdir(parents=True, exist_ok=True)
-		with tempfile.TemporaryDirectory(dir=AUDIT["WORK"]) as directory:
-			path = Path(directory) / "alias.xlls"
-			current = "declare i64 @strlen(ptr(i8))"
-			path.write_text(current + "\n@length = &alias @strlen\n@size = &alias @strlen\n")
-			self.assertEqual(AUDIT["binding"](path)[0], {"strlen": "@strlen", "length": "@strlen", "size": "@strlen"})
-			report = json.loads(self.command("--suggest", "--json", "--binding", path))
-			self.assertEqual(report["bound"]["strlen"]["status"], "verified")
-			row = report["suggestions"]["strlen"]
-			self.assertEqual(row["category"], "review")
-			self.assertEqual(row["current"], current)
-			self.assertIn("preserve existing source annotations", row["reasons"])
-			draft = self.command("--suggest", "--binding", path)
-			self.assertNotIn("@strlen(", draft)
-			self.assertIn("preserve existing source annotations", draft)
+		path = FIXTURES / "alias.xlls"
+		self.assertEqual(AUDIT["binding"](path)[0], {"strlen": "@strlen", "length": "@strlen", "size": "@strlen"})
+		expected = cases("reports.json")
+		report = json.loads(self.command("--suggest", "--json", "--binding", path))
+		self.assertFields(report["suggestions"], expected[path.name])
+		self.assertEqual(report["bound"]["strlen"]["status"], "verified")
+		self.assertIn("preserve existing source annotations", report["suggestions"]["strlen"]["reasons"])
+		draft = self.command("--suggest", "--binding", path)
+		self.assertNotIn("@strlen(", draft)
+		self.assertIn("preserve existing source annotations", draft)
 
-			# The public alias is outside the pilot, but the physical slot still consumes.
-			current = "declare i64 @strlen(&owned ptr)"
-			path.write_text(current + "\n@length = &alias @strlen\n@size = &alias @strlen\n")
-			report = json.loads(self.command("--suggest", "--json", "--binding", path))
-			row = report["suggestions"]["strlen"]
-			self.assertEqual(row["category"], "review")
-			self.assertEqual(row["current"], current)
-			self.assertIsNone(row["declaration"])
-			self.assertIn("preserve authored ownership", row["reasons"])
-			self.assertEqual(row["ownership"]["parameters"], {"1": "&owned"})
-			target = next(iter(AUDIT["compare_pilots"]([report])["targets"].values()))
-			self.assertEqual(target["ownership"]["strlen"], row["ownership"])
+		# The public alias is outside the pilot, but the physical slot still consumes.
+		path = FIXTURES / "transfer.xlls"
+		report = json.loads(self.command("--suggest", "--json", "--binding", path))
+		self.assertFields(report["suggestions"], expected[path.name])
+		row = report["suggestions"]["strlen"]
+		self.assertIn("preserve authored ownership", row["reasons"])
+		target = next(iter(AUDIT["compare_pilots"]([report])["targets"].values()))
+		self.assertEqual(target["ownership"]["strlen"], row["ownership"])
 
 	def test_quoted_owner(self):
 		"""Quoted and byte-escaped spellings occupy the same LLVM function."""
-		for symbol in ('@"strlen"', r'@"str\6Cen"'):
-			# Retain the original bytes for evidence and match the bare C spelling.
-			current = f"declare i64 {symbol}(&owned ptr)"
-			self.strings.write_text(current + "\n")
-			args = ("--suggest", "--binding", self.strings)
-			report = json.loads(self.command(*args, "--json"))
-			self.assertEqual(report["bound"]["strlen"]["status"], "verified")
-			row = report["suggestions"]["strlen"]
-			self.assertEqual(row["ownership"]["declaration"], current)
-			self.assertIsNone(row["declaration"])
-			self.assertNotIn("@strlen(", self.command(*args))
+		with tempfile.TemporaryDirectory(dir=AUDIT["WORK"]) as directory:
+			path = Path(directory) / "quoted.xlls"
+			for symbol in ('@"strlen"', r'@"str\6Cen"'):
+				# Retain the original bytes for evidence and match the bare C spelling.
+				current = f"declare i64 {symbol}(&owned ptr)"
+				path.write_text(current + "\n")
+				args = ("--suggest", "--binding", path)
+				report = json.loads(self.command(*args, "--json"))
+				self.assertEqual(report["bound"]["strlen"]["status"], "verified")
+				row = report["suggestions"]["strlen"]
+				self.assertEqual(row["ownership"]["declaration"], current)
+				self.assertIsNone(row["declaration"])
+				self.assertNotIn("@strlen(", self.command(*args))
 
 	def test_selected_binding(self):
 		"""Leave explicit skips, matching declarations and stronger contracts alone."""
-		AUDIT["WORK"].mkdir(parents=True, exist_ok=True)
-		directory = tempfile.TemporaryDirectory(dir=AUDIT["WORK"])
-		self.addCleanup(directory.cleanup)
-		path = Path(directory.name) / "selected.xlls"
-		source = """; @skip memmove — manually omitted
-declare i64 @strlen(ptr(&const i8))
-declare i32 @strcmp(ptr(i8), ptr)
-"""
-		path.write_text(source)
+		path = FIXTURES / "selected.xlls"
+		source = path.read_text()
 		report = json.loads(self.command("--suggest", "--json", "--binding", path))
 		self.assertEqual(path.read_text(), source)
-		rows = report["suggestions"]
-		self.assertEqual(rows["memmove"]["category"], "skipped")
-		self.assertIsNone(rows["memmove"]["declaration"])
-		self.assertEqual(rows["strlen"]["category"], "unchanged")
-		self.assertEqual(rows["strcmp"]["category"], "review")
+		self.assertFields(report["suggestions"], cases("reports.json")[path.name])
 		draft = AUDIT["review_text"](report)
 		self.assertIn("manually omitted", draft)
 		for name in ("memmove", "strlen", "strcmp"):
