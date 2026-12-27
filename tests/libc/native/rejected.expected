@@ -11,3 +11,5 @@ unchecked_result @calloc
 use_after_move %item
 use_after_move %file
 argument_type_mismatch %wrong
+argument_type_mismatch %not_dir
+argument_type_mismatch %wide_status

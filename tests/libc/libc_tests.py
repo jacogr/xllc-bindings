@@ -294,7 +294,7 @@ def check_binding_annotations(abi, functions):
 	if arg["mode"] != "ordinary" or any(t["spelling"] != "ptr(void (i32))" for t in (arg["type"], handler["return"])):
 		sys.exit("native_c_bindings: changed signal callback")
 	# LLVM erases the difference between an ordinary pointer and a reference to a pointer.
-	for name, slot, spelling in (("wait", 0, "ptr(i32)"), ("waitpid", 1, "ptr"),
+	for name, slot, spelling in (("wait", 0, "ptr(i32)"), ("waitpid", 1, "ptr(i32)"),
 			("execvp", 0, "ptr"), ("execvp", 1, "ptr")):
 		argument(name, slot, spelling)
 	for name, slot, spelling in (("gettimeofday", 0, "ptr(%Timeval)"), ("gettimeofday", 1, "ptr"),
@@ -367,15 +367,17 @@ def check_binding_annotations(abi, functions):
 			("utimensat", 2, "ptr(&const)")):
 		# Only the stat output record is writable. Preserve the borrowed inputs.
 		argument(name, slot, spelling)
-	for name, slot, spelling in (("opendir", 0, "ptr"), ("opendir", 1, "ptr(&const i8)"), ("fdopendir", 0, "ptr"),
-			("readdir", 0, "ptr(i8)"), ("readdir", 1, "ptr"), ("closedir", 1, "ptr"), ("dirfd", 1, "ptr"),
-			("rewinddir", 1, "ptr"), ("telldir", 1, "ptr"), ("seekdir", 1, "ptr")):
-		# Only closedir consumes the raw handle. The entry stays borrowed.
-		item = functions[name]
-		arg = item["parameters"][slot - 1] if slot else None
-		mode = "&owned" if name == "closedir" else "ordinary"
-		if (arg and arg["mode"] != mode) or (arg["type"] if arg else item["return"])["spelling"] != spelling:
-			sys.exit(f"native_c_bindings: changed directory pointer for {name} slot {slot}")
+	# Both acquisition paths yield the same opaque identity. Only closedir consumes it.
+	argument("opendir", 0, "ptr(&const i8)")
+	for name in ("dirfd", "readdir", "rewinddir", "telldir", "seekdir"):
+		argument(name, 0, "ptr(%DIR)")
+	for name in ("opendir", "fdopendir"):
+		if functions[name]["return"]["spelling"] != "ptr(%DIR)":
+			sys.exit(f"native_c_bindings: wrong directory result for {name}")
+	if functions["closedir"]["parameters"][0]["type"]["spelling"] != "ptr(%DIR)":
+		sys.exit("native_c_bindings: wrong closedir handle")
+	if functions["readdir"]["return"]["spelling"] != "ptr(i8)":
+		sys.exit("native_c_bindings: changed borrowed directory entry")
 	# Clang checks pointer ABI but cannot see these pointees in opaque LLVM IR.
 	accessor = "__error" if sys.platform == "darwin" else "__errno_location"
 	if functions[accessor]["return"].get("spelling") != "ptr(i32)" or functions["getenv"]["return"].get("spelling") != "ptr(i8)":

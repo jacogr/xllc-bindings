@@ -19,6 +19,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <wchar.h>
 #include <wctype.h>
@@ -31,6 +32,14 @@ CHECK(memchr, void *(*)(const void *, int, size_t));
 CHECK(strlen, size_t (*)(const char *));
 CHECK(strcmp, int (*)(const char *, const char *));
 CHECK(opendir, DIR *(*)(const char *));
+CHECK(fdopendir, DIR *(*)(int));
+CHECK(dirfd, int (*)(DIR *));
+CHECK(readdir, struct dirent *(*)(DIR *));
+CHECK(rewinddir, void (*)(DIR *));
+CHECK(telldir, long (*)(DIR *));
+CHECK(seekdir, void (*)(DIR *, long));
+CHECK(closedir, int (*)(DIR *));
+CHECK(waitpid, pid_t (*)(pid_t, int *, int));
 CHECK(realpath, char *(*)(const char *, char *));
 CHECK(fopen, FILE *(*)(const char *, const char *));
 CHECK(fwrite, size_t (*)(const void *, size_t, size_t, FILE *));

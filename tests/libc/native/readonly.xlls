@@ -5,6 +5,7 @@
 &import <stdio.h> { %FILE, @fopen, @fclose, @fwrite, @fread }
 &import <stdlib.h> { @realpath }
 &import <string.h> { @memcpy, @memmove, @memset, @memcmp, @memchr, @strcmp, @strlen }
+&import <sys/wait.h> { @waitpid }
 &import <unistd.h> { @write, @read }
 
 ; Compile only. Exercise protected string and buffer arguments independently
@@ -38,5 +39,12 @@ define void @memory(ptr %dst, ptr(&const) %src, ptr(&const) %other) {
 	@memcpy(%fill, %src, 1)
 	@memcmp(%src, %other, 1)
 	@memchr(%src, 0, 1)
+	&ret
+}
+
+; A specific child can be collected with or without a status slot.
+define void @collect(i32 %pid, i32 %other, ptr(i32) %status) {
+	@waitpid(%pid, %status, 0)
+	@waitpid(%other, null, 0)
 	&ret
 }

@@ -5,7 +5,7 @@
 declare i32 @wait(ptr(i32))
 
 ; Collect the specific child's status without consuming unrelated children.
-declare i32 @waitpid(i32, ptr, i32)
+declare i32 @waitpid(i32, ptr(i32), i32)
 
 &const WNOHANG = 1
 &const WUNTRACED = 2
