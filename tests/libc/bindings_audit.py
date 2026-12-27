@@ -177,16 +177,10 @@ class TypeRecovery(AuditCase):
 			self.assertEqual(AUDIT["render_type"](pointer, [], parameter=True), (f"ptr({spelling})", "ptr"))
 			wrong = dict(kind="pointer", element=dict(spelling=integer))
 			self.assertFalse(AUDIT["source_matches"](pointer, wrong))
-			fixed = f"declare {spelling} @pair({spelling}, {spelling})"
-			self.assertEqual(AUDIT["signatures"](fixed, extended=True), {"@pair": f"{spelling}({spelling}, {spelling})"})
+			fixed, signature = cases("llvm.json")["floating"][spelling]
+			self.assertEqual(AUDIT["signatures"](fixed, extended=True), {"@pair": signature})
 			changed = fixed.replace(f", {spelling})", f", {integer})")
 			self.assertNotEqual(AUDIT["abi_declaration"](fixed, "@pair"), AUDIT["abi_declaration"](changed, "@pair"))
-			line = f"declare {spelling} @parse(ptr)"
-			names = {AUDIT["linker_name"]("@parse")}
-			for result, status in ((spelling, "matched"), (integer, "mismatch"), ("fp128", "unverified")):
-				# Unknown physical types must not compare equal to a supported result.
-				changed = f"declare {result} @parse(ptr)"
-				self.assertEqual(AUDIT["compare_evidence"](line, changed, "@parse", "@parse", names, names)["status"], status)
 		for spelling, profile in (("long double", macros), ("double", {}), ("float", dict(macros, __SIZEOF_FLOAT__="8"))):
 			# Storage size alone cannot prove a long double ABI or replace missing evidence.
 			node = AUDIT["type_tree"](dict(kind="BuiltinType", type={"qualType": spelling}), profile)
@@ -274,47 +268,30 @@ class TypeRecovery(AuditCase):
 
 	def test_variadic_signatures(self):
 		"""Retain the C ellipsis only after a supported fixed prefix."""
-		signatures = AUDIT["signatures"]
-		line = "declare i32 @format(ptr noundef, i64, ptr, ...)"
-		self.assertEqual(signatures(line, extended=True), {"@format": "i32(ptr, i64, ptr, ...)"})
-		self.assertEqual(signatures(line), {})
-		for args in ("...", "ptr, ..., i32", "ptr, ..., ...", "ptr, fp128, ...", "ptr inreg, ..."):
-			# Unsupported or malformed prefixes cannot verify a declaration.
-			self.assertEqual(signatures(f"declare i32 @format({args})", extended=True), {})
-
-	def test_allocation_size(self):
-		"""Accept a size index while retaining ABI differences and unknown group facts."""
-		symbol = "@allocate"
-		names = {AUDIT["linker_name"](symbol)}
-		line = "declare ptr @allocate(i64, i64)"
-		probe = line + " #0\nattributes #0 = { allocsize(1) nounwind }"
-		compare = AUDIT["compare_evidence"]
-		self.assertEqual(compare(probe, line, symbol, symbol, names, names)["status"], "matched")
-		changed = line.replace("i64)", "i64 inreg)")
-		self.assertEqual(compare(probe, changed, symbol, symbol, names, names)["status"], "mismatch")
-		for fact in ("allocsize(x)", "allocsize(1) unknown", "allocsize(1, 0)"):
-			# Keep unreviewed attribute forms out of the verified count.
-			unknown = probe.replace("allocsize(1)", fact)
-			self.assertEqual(compare(unknown, line, symbol, symbol, names, names)["status"], "unverified")
+		for line, expected in cases("llvm.json")["variadic"].items():
+			with self.subTest(line=line):
+				self.assertEqual(AUDIT["signatures"](line, extended=True), expected)
+				self.assertEqual(AUDIT["signatures"](line), {})
 
 	def test_abi(self):
-		"""Keep unsupported conventions, symbol redirects and missing evidence distinct."""
+		"""Retain ABI differences and reject unsupported conventions even on identical inputs."""
+		for symbol, pairs in cases("llvm.json")["comparisons"].items():
+			names = {AUDIT["linker_name"](symbol)}
+			for native, expanded, status in pairs:
+				with self.subTest(native=native, expanded=expanded):
+					result = AUDIT["compare_evidence"](native, expanded, symbol, symbol, names, names)
+					self.assertEqual(result["status"], status)
+
+	def test_symbol_evidence(self):
+		"""Separate object evidence from matching signatures on the active host."""
 		compare = AUDIT["compare_evidence"]
 		link = AUDIT["linker_name"]
-		symbol = "@scan"
+		case = cases("llvm.json")["redirect"]
+		symbol, line = case["symbol"], case["declaration"]
 		names = {link(symbol)}
-		line = "declare i32 @scan(ptr, ...)"
-		for changed in ("declare i32 @scan(ptr)", "declare i32 @scan(i32, ...)",
-				"declare signext i32 @scan(ptr, ...)", "declare i32 @scan(ptr inreg, ...)"):
-			# ABI-significant differences must survive the simple attribute filter.
-			self.assertEqual(compare(line, changed, symbol, symbol, names, names)["status"], "mismatch")
-		for unknown in ("declare fastcc i32 @scan(ptr, ...)", "declare i32 @scan(ptr sret(i32), ...)",
-				line + " #0\nattributes #0 = { unknown }"):
-			# Never infer equality just because the two unsupported spellings agree.
-			self.assertEqual(compare(unknown, unknown, symbol, symbol, names, names)["status"], "unverified")
 		self.assertEqual(compare(line, line, symbol, symbol, None, names)["status"], "unverified")
 		self.assertEqual(compare(line, line, symbol, symbol, names, set())["status"], "unverified")
-		alias = "@__isoc99_sscanf"
+		alias = case["alias"]
 		redirect = compare(line.replace(symbol, alias), line, alias, symbol, {link(alias)}, names)
 		self.assertEqual(redirect["status"], "redirect")
 		self.assertEqual(redirect["clang_abi"], redirect["xllc_abi"])

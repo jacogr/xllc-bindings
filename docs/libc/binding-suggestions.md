@@ -71,6 +71,12 @@ no draft is possible. List required review reasons for partial or rejected
 types. Omitting `reasons` requires a clean draft. Run
 `python3 -B tests/libc/bindings_audit.py TypeRecovery.test_candidates`.
 
+For LLVM parser cases, [llvm.json](../../tests/libc/fixtures/audit/llvm.json)
+maps each variadic input to the expected extended signature map. Use an
+empty object for malformed inputs. Comparison rows group the native IR,
+expanded IR and expected status by symbol. Run
+`python3 -B tests/libc/bindings_audit.py TypeRecovery.test_variadic_signatures TypeRecovery.test_abi`.
+
 For a CLI mismatch, add a standalone binding next to
 [the width example](../../tests/libc/fixtures/audit/width.string.h.xlls)
 and list its filename, header and expected bound fields in
