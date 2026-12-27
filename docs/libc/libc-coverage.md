@@ -70,12 +70,11 @@ passes protected strings to `strlen`, `strcmp`, `opendir`, `realpath` and
 `fwrite` and `write`. It reuses the destinations returned by `memcpy`,
 `memmove` and `memset` as writable pointers.
 
-For a new memory function, add its native type to the C check and exercise
-the permitted calls in the consumer. Record each pointer in
-[pointers.tsv](../../tests/libc/native/pointers.tsv) with the function name,
-`result` or the one-based ordinary parameter number, and the XLLC spelling
-separated by tabs. Leave scalar widths to the generated ABI check.
-C returns `void *` from `memchr`, but XLLC protects the alias into its input.
+The native check discovers `mem*` declarations in `string.h` automatically.
+It compares Clang's source types with XLLC inspection, including parameter
+modes and pointer access. An ordinary addition needs only the binding.
+Keep explicit expectations for deliberate differences. For example, C
+returns `void *` from `memchr`, but XLLC protects the alias into its input.
 
 Add rejected writes to the
 [negative consumer](../../tests/libc/native/readonly_outputs.xlls) and list

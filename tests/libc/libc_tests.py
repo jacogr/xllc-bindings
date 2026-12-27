@@ -616,30 +616,27 @@ def check_stream_ownership(functions, driver, env, link, work):
 		sys.exit(f"native_c_bindings: wrong close retry diagnostic {error}")
 
 
-def expectations(path):
-	"""Read nonempty fixture rows, ignoring the licence and comments."""
-	rows = [line for line in path.read_text().splitlines() if line and not line.startswith("#")]
-	if not rows:
-		sys.exit(f"{path}: missing expectations")
-	return rows
+def check_byte_access(functions, string_symbols, driver, env, clang):
+	"""Compare memory contracts before LLVM erases qualifiers, then check representative calls."""
+	audit = runpy.run_path("tools/libc/bindings-audit.py")
+	source = Path("tests/libc/native/readonly.c").read_text()
 
+	def compile_c(text, *args):
+		return subprocess.run([*clang, *binding_sdk_flags(), "-std=c11", "-fno-builtin", *args, "-x", "c", "-"],
+			input=text, text=True, stdout=subprocess.PIPE, check=True, timeout=30)
 
-def check_byte_access(functions, driver, env, clang):
-	"""Check native qualifiers and the managed calls erased to opaque pointers."""
-	# Check only the pointer slots that the generated ABI comparison cannot distinguish.
-	contracts = Path("tests/libc/native/pointers.tsv")
-	for line in expectations(contracts):
-		name, slot, spelling = line.split("\t")
-		item = functions[name]
-		if slot != "result" and not re.fullmatch(r"[1-9][0-9]*", slot):
-			sys.exit(f"{contracts}: invalid parameter number for {name}: {slot}")
-		arg = None if slot == "result" else item["parameters"][int(slot) - 1]
-		typ = item["return"] if arg is None else arg["type"]
-		if (arg and arg["mode"] != "ordinary" or typ["kind"] != "pointer"
-				or typ["spelling"] != spelling or typ.get("readonly", False) != spelling.startswith("ptr(&const")):
-			sys.exit(f"{contracts}: expected {name} {slot} {spelling}, got {arg or typ}")
-	subprocess.run([*clang, *binding_sdk_flags(), "-std=c11", "-fno-builtin", "-fsyntax-only",
-		"tests/libc/native/readonly.c"], check=True, timeout=30)
+	# Reuse the native qualifier probe for the whole family, including new declarations.
+	macros = dict(re.findall(r"^#define (\w+) (.*)$", compile_c(source, "-E", "-dM").stdout, re.M))
+	names = [name for name in string_symbols if name.startswith("mem")]
+	for name, tree in audit["recover_types"](compile_c, source, names, macros).items():
+		if tree.get("kind") != "FunctionProtoType" or "review" in tree:
+			sys.exit(f"native_c_bindings: unresolved {name} prototype: {tree}")
+		if name == "memchr":
+			# C returns void *, but the XLLC alias must retain the input's protection.
+			tree = dict(tree, result=tree["parameters"][0])
+		if not audit["prototype_matches"](tree, functions[string_symbols[name][1:]]):
+			sys.exit(f"native_c_bindings: changed {name} access or mode for {tree['spelling']}")
+
 	subprocess.run([driver, "check", "tests/libc/native/readonly.xlls", *binding_args()],
 		env=env, check=True, timeout=30)
 	outputs = Path("tests/libc/native/readonly_outputs.xlls")
@@ -648,8 +645,8 @@ def check_byte_access(functions, driver, env, clang):
 	source = outputs.read_bytes()
 	errors = [(error["code"], selected(source, error["location"])) for error in report(result, 1)["diagnostics"]]
 	# A different failing argument must not mask acceptance of a protected destination.
-	expected = expectations(outputs.with_suffix(".expected"))
-	if errors != [("argument_type_mismatch", dst) for dst in expected]:
+	expected = outputs.with_suffix(".expected").read_text().splitlines()
+	if errors != [("argument_type_mismatch", dst) for dst in expected if dst and not dst.startswith("#")]:
 		sys.exit(f"native_c_bindings: wrong protected destination diagnostics {errors}")
 
 
@@ -941,7 +938,7 @@ def native_c_bindings():
 				functions[public] = functions[physical[1:]]
 			check_heap_contracts(functions, env, link, work)
 			check_binding_annotations(abi, functions)
-			check_byte_access(functions, driver, env, clang)
+			check_byte_access(functions, reviewed["string.h"], driver, env, clang)
 			check_stat(driver, env, link, work)
 			check_stream_ownership(functions, driver, env, link, work)
 			check_wide_annotations(abi, functions)
