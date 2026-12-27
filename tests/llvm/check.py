@@ -65,15 +65,14 @@ def check_overflow(compiler):
 	print("PASS 30 labelled overflow results")
 
 
-def rejected(compiler, fixture, code, detail):
-	path = Path("tests/llvm/invalid") / fixture
+def rejected(compiler, path, code, detail):
 	run = subprocess.run([compiler, "check", path, "-I", "bindings", "--json"], stdout=subprocess.PIPE)
 	if run.returncode != 1:
 		raise SystemExit(f"{path}: expected rejection, got exit {run.returncode}")
 	diagnostics = json.loads(run.stdout)["diagnostics"]
 	if not any(d["code"] == code and detail in d["message"] for d in diagnostics):
 		raise SystemExit(f"{path}: expected {code} containing {detail!r}, got {diagnostics}")
-	print(f"PASS {fixture} rejected with {code}")
+	print(f"PASS {path.name} rejected with {code}")
 
 
 if __name__ == "__main__":
@@ -85,5 +84,9 @@ if __name__ == "__main__":
 	# The control probe contains trap calls. Never build or run an executable.
 	subprocess.run([compiler, "check", path, "-I", "bindings"], check=True)
 	print(f"PASS {sum(COUNTS.values())} compile-only calls")
-	rejected(compiler, "destination.xlls", "argument_type_mismatch", "ptr(&const i8)")
-	rejected(compiler, "immediate.xlls", "llvm_rejected_ir", "immarg")
+	invalid = Path("tests/llvm/invalid")
+	cases = json.loads((invalid / "expected.json").read_text())["cases"]
+	if not cases or set(cases) != {source.name for source in invalid.glob("*.xlls")}:
+		raise SystemExit(f"{invalid}: expected one diagnostic entry per fixture")
+	for fixture, (code, detail) in cases.items():
+		rejected(compiler, invalid / fixture, code, detail)

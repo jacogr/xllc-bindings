@@ -473,6 +473,12 @@ They never read or write the system clipboard. [Runtime checks](../../tests/web/
 simulate quota failures, oversize and stalled response streams, teardown
 and failed initialization.
 
+To add a rejection, put a complete `.xlls` consumer in
+[tests/web/invalid](../../tests/web/invalid/) with one
+`; expect-error: argument_type_mismatch` line using the intended diagnostic
+code. The catalogue check requires expansion to exit 1 with exactly that
+error code for the Wasm target.
+
 ### Running the web checks
 
 Run these commands from the repository root to check generated

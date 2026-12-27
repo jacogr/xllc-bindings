@@ -63,6 +63,12 @@ reads the same value as `%pair/value`. Run
 `xllc inspect bindings/llvm/arithmetic.xlls --symbol @llvm.sadd.with.overflow.i32 --json`
 to see the applied spelling, LLVM layout and both field ordinals.
 
+For a compiler rejection, add a complete consumer under
+[tests/llvm/invalid](../../tests/llvm/invalid/) and record the diagnostic
+code and distinguishing message fragment in
+[expected.json](../../tests/llvm/invalid/expected.json). Run `make test-llvm`.
+This path uses the committed modules and does not load the generator.
+
 ## Generating LLVM intrinsic signatures
 
 Maintainers need Make, Python 3.11 or newer and the LLVM 22.1.8 shared library.
@@ -76,6 +82,12 @@ With the matching `llvm-config` on `PATH`, run `make -f tools/llvm/Makefile gene
 make -f tools/llvm/Makefile generate test-generator LLVM_CONFIG=/opt/homebrew/opt/llvm@22/bin/llvm-config
 make -f tools/llvm/Makefile generate test-generator LIBLLVM=/path/to/libLLVM.so PYTHON=python3.11
 ```
+
+The [generator fixtures](../../tests/llvm/generator/) pair a small selection
+with independently written C API signatures, rendered overflow declarations
+and inventory fields. Invalid selection examples must fail before loading
+the shared library. The separate suggestion input checks repeatability and
+selection preservation.
 
 The first command locates `libLLVM.dylib` on macOS or `libLLVM.so` on Linux
 in the directory reported by `llvm-config --libdir`. Set `LIBLLVM` directly
