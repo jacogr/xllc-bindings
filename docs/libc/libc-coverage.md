@@ -338,7 +338,7 @@ extensions are outside this shared set. The errno macro still uses
 `@errno_location` for thread-local access.
 
 The native binding test checks all three target profiles against the reviewed
-public names in `tools/libc/binding_abi.py`. It imports each number as an i32 and
+public names in [coverage.json](../../tools/libc/coverage.json). It imports each number as an i32 and
 compiles C11 assertions against the host header for both value and int type.
 The same consumer must produce identical disk and embedded bitcode.
 
@@ -750,10 +750,33 @@ that LLVM opaque pointers cannot distinguish. A missing or unsupported signature
 fails verification. Document a deferred name with `; @skip name — reason`
 under the applicable host guard. A skip cannot replace a required declaration.
 
-The native checks retain minimum sets of functions, constants and known omissions
-so that deleting a probe cannot make a smaller catalogue pass. Extend those sets
-when deliberately establishing a new coverage baseline. The suggestion inventories
-remain independent of routine additions.
+### Maintaining the coverage minimum
+
+The [reviewed names](../../tools/libc/coverage.json) let the suite detect a
+deleted binding even when discovery no longer finds it. An ordinary addition
+needs only its binding. To protect a name from later removal, choose the
+smallest applicable group.
+
+| Group | Independent check |
+|---|---|
+| `native_only` | Require the function without changing the audit and suggestion samples. |
+| `required` | Require the function and include it in the reviewed sample for that header. |
+| `deferred` | Include the function in the audit and require an active skip. When adopting it into the common sample, move the name to `required`. |
+| `omitted` | Require a skip outside the address sample. Keep the reason beside the binding. |
+| `function_macros`, `pointer_macros`, `shared_macros` | Require a skip and distinguish host macro visibility from a constant provided by another header. |
+| `integers`, `typed_integers` | Require an integer name. The default is 32-bit C `int`. Each typed group gives the C type, width in bits and names. Clang supplies the value. |
+| `darwin`, `linux` | Pin physical-to-public aliases and host-specific functions. Functions exclusive to one OS need a skip on the other. Darwin-only descriptor flags follow the same rule. |
+
+Keep ordered families together. The stream and callback samples feed the
+historical measurements. Conversion end pointers and lock handles also have
+source checks. [binding_abi.py](../../tools/libc/binding_abi.py) expands math
+suffixes, floating limits and spawn families, and selects the target's
+`wchar_t` signedness. The audit uses the order within each header for its
+drafts. Avoid changing a frozen sample when extending the native minimum.
+
+Run `make test-libc` to check the native probes, negative controls, repeated
+audit output, suggestions and sample measurements. Selection checks cover all
+three profiles locally. Clang and linking exercise only the current host.
 
 The native stdlib.h probe selects the XSI profile for the plain Darwin realpath
 symbol and glibc declarations. It also checks the POSIX `unsetenv` symbol and prototype. The source permission check covers the read-only name. Darwin supplies mkdtemp in unistd.h. The errno

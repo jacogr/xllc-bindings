@@ -3,6 +3,7 @@
 
 """Reviewed C11 inventories and simple LLVM ABI checks shared by tests and the audit."""
 
+import json
 import os
 from pathlib import Path
 import re
@@ -12,23 +13,84 @@ import sys
 
 
 SOURCE = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/libc/source.py"))
-# C11 7.4 addresses only. Exclude macro expansions, wide characters and locale extensions.
-CHARACTERS = """isalnum isalpha isblank iscntrl isdigit isgraph islower isprint
-	ispunct isspace isupper isxdigit tolower toupper""".split()
 
-# C11 7.30 also exposes named character classes and transformations.
-WIDE_CHARACTERS = """iswalnum iswalpha iswblank iswcntrl iswdigit iswgraph iswlower iswprint
-	iswpunct iswspace iswupper iswxdigit towlower towupper wctype iswctype wctrans towctrans""".split()
+# Only the minimum and the reviewed samples live here. The native runner
+# discovers every active declaration, including additions outside these lists.
+COVERAGE = json.loads(Path(__file__).with_name("coverage.json").read_text())
+CALLBACKS = COVERAGE["callbacks"]
+STREAMS = COVERAGE["streams"]
+RWLOCK = COVERAGE["rwlock"]
+END_POINTERS = COVERAGE["end_pointers"]
+WIDE_NUMBERS = COVERAGE["wide_numbers"]
+SHARED_MACROS = COVERAGE["shared_macros"]
+FUNCTION_MACROS = COVERAGE["function_macros"]
+POINTER_MACROS = COVERAGE["pointer_macros"]
+DARWIN = COVERAGE["darwin"]
+LINUX = COVERAGE["linux"]
+MACH = "mach/mach_time.h"
 
-# Shared error names from Darwin and both glibc header probes. Clang supplies the values.
-ERROR_NUMBERS = """E2BIG EACCES EADDRINUSE EADDRNOTAVAIL EAFNOSUPPORT EAGAIN EALREADY EBADF EBADMSG EBUSY ECANCELED ECHILD
-	ECONNABORTED ECONNREFUSED ECONNRESET EDEADLK EDESTADDRREQ EDOM EDQUOT EEXIST EFAULT EFBIG EHOSTDOWN
-	EHOSTUNREACH EIDRM EILSEQ EINPROGRESS EINTR EINVAL EIO EISCONN EISDIR ELOOP EMFILE EMLINK EMSGSIZE
-	EMULTIHOP ENAMETOOLONG ENETDOWN ENETRESET ENETUNREACH ENFILE ENOBUFS ENODATA ENODEV ENOENT ENOEXEC
-	ENOLCK ENOLINK ENOMEM ENOMSG ENOPROTOOPT ENOSPC ENOSR ENOSTR ENOSYS ENOTBLK ENOTCONN ENOTDIR ENOTEMPTY
-	ENOTRECOVERABLE ENOTSOCK ENOTSUP ENOTTY ENXIO EOPNOTSUPP EOVERFLOW EOWNERDEAD EPERM EPFNOSUPPORT EPIPE
-	EPROTO EPROTONOSUPPORT EPROTOTYPE ERANGE EREMOTE EROFS ESHUTDOWN ESOCKTNOSUPPORT ESPIPE ESRCH ESTALE
-	ETIME ETIMEDOUT ETOOMANYREFS ETXTBSY EUSERS EWOULDBLOCK EXDEV""".split()
+# Retain the original declaration order within each audit and suggestion sample.
+REQUIRED = dict(COVERAGE["required"])
+REQUIRED["pthread.h"] = RWLOCK + REQUIRED["pthread.h"]
+REQUIRED["stdio.h"] = STREAMS + REQUIRED["stdio.h"]
+REQUIRED["wchar.h"] = REQUIRED["wchar.h"] + WIDE_NUMBERS + COVERAGE["wide_conversions"]
+REQUIRED["math.h"] = [name + suffix for name in COVERAGE["math"] for suffix in ("", "f")]
+for header, names in END_POINTERS.items():
+	REQUIRED[header] = REQUIRED.get(header, []) + names
+
+# The native minimum excludes deferred calls. The audit still needs their
+# addresses to distinguish genuine omissions from stale skip comments.
+PILOTS = {key: names + COVERAGE["deferred"].get(key, []) for key, names in REQUIRED.items()}
+PILOTS["stdlib.h"] = CALLBACKS + PILOTS["stdlib.h"]
+PILOTS["semaphore.h"] += LINUX["functions"]["semaphore.h"]
+PILOTS[MACH] = DARWIN["functions"][MACH] + DARWIN["mach_clocks"]
+
+
+def required_functions(host):
+	"""Require shipped public names even if the corresponding binding disappears."""
+	result = {key: set(names) for key, names in REQUIRED.items()}
+	for group in (COVERAGE["native_only"], COVERAGE[host]["functions"]):
+		for key, names in group.items():
+			result.setdefault(key, set()).update(names)
+	return result
+
+
+def aliases(host):
+	"""Map physical declarations to required public names on the selected OS."""
+	return {(key, physical): public for key, names in COVERAGE[host]["aliases"].items()
+		for physical, public in names.items()}
+
+
+def fcntl_omissions(host):
+	"""Only Darwin provides the descriptor path command."""
+	return set(DARWIN["fcntl"]) if host == "linux" else set()
+
+
+def entries(group):
+	"""Keep the owning header with each required omission."""
+	return {(key, name) for key, names in group.items() for name in names}
+
+
+# glibc alone has these scheduling and timed wait omissions. No Darwin
+# selection may silently acquire them through a misplaced guard.
+LINUX_OMISSIONS = entries(LINUX["omitted"]) | entries(DARWIN["functions"])
+LINUX_OMISSIONS.update(("spawn.h", "posix_spawnattr_" + op + field)
+	for op in ("get", "set") for field in ("schedparam", "schedpolicy"))
+
+
+def omissions(host):
+	"""Require reasons in the selected binding, without duplicating their text."""
+	result = entries(COVERAGE["omitted"]) | entries(COVERAGE["deferred"])
+	result.update(entries(FUNCTION_MACROS) | entries(POINTER_MACROS) | entries(SHARED_MACROS))
+	# Spawn configuration requires additional flags or native records.
+	result.update(("spawn.h", "posix_spawnattr_" + op + field)
+		for op in ("get", "set") for field in ("flags", "sigmask", "sigdefault", "pgroup"))
+	# Long double precision varies even within Linux.
+	result.update(("math.h", name + "l") for name in COVERAGE["math"])
+	result.update(("fcntl.h", name) for name in fcntl_omissions(host))
+	result.update(LINUX_OMISSIONS if host == "linux" else entries(LINUX["functions"]))
+	return result
+
 
 # C11 gives float and double the same families of limits at different precisions.
 FLOAT_VALUES = {ctype: [prefix + suffix for suffix in ("MAX", "MIN", "TRUE_MIN", "EPSILON")]
@@ -39,198 +101,19 @@ FLOAT_INTEGERS.extend(prefix + suffix for prefix in ("FLT_", "DBL_", "LDBL_")
 FLOAT_INTEGERS.extend(prefix + suffix for prefix in ("FLT_", "DBL_", "LDBL_")
 	for suffix in ("MANT_DIG", "DIG", "DECIMAL_DIG"))
 
-# POSIX flags shared by both OS selections. The values come from the host header.
-FCNTL_FLAGS = """F_DUPFD F_GETFD F_SETFD F_GETFL F_SETFL FD_CLOEXEC F_DUPFD_CLOEXEC
-	O_RDONLY O_WRONLY O_RDWR O_ACCMODE O_APPEND O_CLOEXEC O_CREAT O_DSYNC O_EXCL
-	O_DIRECTORY O_NOFOLLOW O_NOCTTY O_NONBLOCK O_SYNC O_TRUNC
-	S_IRUSR S_IWUSR S_IXUSR S_IRWXU S_IRGRP S_IWGRP S_IXGRP S_IRWXG
-	S_IROTH S_IWOTH S_IXOTH S_IRWXO""".split()
 
-
-def fcntl_omissions(host):
-	"""Only Darwin provides the descriptor path command."""
-	return {"F_GETPATH"} if host == "linux" else set()
-
-
-# C11 promotes the narrow limits to int. Preserve distinct LP64 types at equal widths.
-INTEGER_CONSTANTS = {
-	"dlfcn.h": {("int", 32): "RTLD_LAZY RTLD_NOW RTLD_LOCAL RTLD_GLOBAL RTLD_NOLOAD RTLD_NODELETE".split()},
-	"sys/mman.h": {("int", 32): """PROT_NONE PROT_READ PROT_WRITE PROT_EXEC MAP_SHARED MAP_PRIVATE
-		MAP_FIXED MAP_ANONYMOUS MS_ASYNC MS_INVALIDATE MS_SYNC MADV_NORMAL MADV_RANDOM MADV_SEQUENTIAL
-		MADV_WILLNEED MADV_DONTNEED POSIX_MADV_NORMAL POSIX_MADV_RANDOM POSIX_MADV_SEQUENTIAL
-		POSIX_MADV_WILLNEED POSIX_MADV_DONTNEED""".split()},
-	"netdb.h": {("int", 32): """AI_PASSIVE AI_CANONNAME AI_NUMERICHOST AI_NUMERICSERV AI_ADDRCONFIG
-		AI_V4MAPPED AI_ALL NI_NUMERICHOST NI_NUMERICSERV NI_NAMEREQD NI_DGRAM NI_NOFQDN EAI_AGAIN
-		EAI_BADFLAGS EAI_FAIL EAI_FAMILY EAI_MEMORY EAI_NONAME EAI_SERVICE EAI_SOCKTYPE EAI_SYSTEM EAI_OVERFLOW""".split()},
-	"arpa/inet.h": {("int", 32): ["INET_ADDRSTRLEN", "INET6_ADDRSTRLEN"]},
-	"sys/socket.h": {("int", 32): """AF_INET AF_INET6 AF_UNIX AF_UNSPEC SOCK_STREAM SOCK_DGRAM
-		SHUT_RD SHUT_WR SHUT_RDWR MSG_PEEK SOL_SOCKET SO_TYPE SO_ERROR SO_REUSEADDR""".split()},
-	"netinet/in.h": {("int", 32): ["IPPROTO_TCP", "IPPROTO_UDP"]},
-	"signal.h": {("int", 32): """SIGHUP SIGINT SIGQUIT SIGILL SIGTRAP SIGABRT SIGFPE SIGKILL SIGSEGV
-		SIGPIPE SIGALRM SIGTERM SIGTTIN SIGTTOU SIGBUS SIGSTOP SIGTSTP SIGCONT SIGCHLD SIGUSR1 SIGUSR2""".split()},
-	"locale.h": {("int", 32): "LC_ALL LC_COLLATE LC_CTYPE LC_MONETARY LC_NUMERIC LC_TIME".split()},
-	"sys/wait.h": {("int", 32): ["WNOHANG", "WUNTRACED", "WCONTINUED"]},
-	"sys/stat.h": {("int", 32): ["S_IFMT", "S_IFDIR", "S_IFREG"]},
-	"dirent.h": {
-		("int", 32): "DT_UNKNOWN DT_DIR DT_REG DT_LNK".split(),
-		("size_t", 64): ["DirentTypeOffset", "DirentNameOffset"],
-	},
-	"sys/time.h": {("int", 32): ["ITIMER_REAL", "ITIMER_VIRTUAL", "ITIMER_PROF"]},
-	"time.h": {
-		("int", 32): "CLOCK_REALTIME CLOCK_MONOTONIC CLOCK_PROCESS_CPUTIME_ID CLOCK_THREAD_CPUTIME_ID TIME_UTC".split(),
-		("clock_t", 64): ["CLOCKS_PER_SEC"],
-	},
-	"errno.h": {("int", 32): ERROR_NUMBERS},
-	"float.h": {("int", 32): FLOAT_INTEGERS},
-	"limits.h": {
-		("int", 32): "CHAR_BIT MB_LEN_MAX SCHAR_MIN SCHAR_MAX UCHAR_MAX SHRT_MIN SHRT_MAX USHRT_MAX INT_MIN INT_MAX".split(),
-		("unsigned int", 32): ["UINT_MAX"],
-		("long", 64): ["LONG_MIN", "LONG_MAX"],
-		("unsigned long", 64): ["ULONG_MAX"],
-		("long long", 64): ["LLONG_MIN", "LLONG_MAX"],
-		("unsigned long long", 64): ["ULLONG_MAX"],
-	},
-}
-
-# Keep the S6 comparator sample separate from shipped conversions.
-CALLBACKS = ["qsort", "bsearch"]
-
-# These conversions can store a borrowed pointer into the input.
-END_POINTERS = {
-	"stdlib.h": ["strtol", "strtoll", "strtoul", "strtoull", "strtod", "strtof"],
-	"inttypes.h": ["strtoimax", "strtoumax"],
-}
-
-# Keep the original S6 stream sample independent of formatted I/O.
-STREAMS = "fopen fread fwrite ferror fclose tmpfile fseek fflush fgetc fputc feof clearerr ftell rewind fgets fputs".split()
-
-# C11 scalar functions pair a double entry point with its float suffix.
-MATH = """sqrt fabs floor ceil sin cos exp log pow hypot
-	acos asin atan atan2 tan acosh asinh atanh cosh sinh tanh
-	exp2 expm1 log10 log1p log2 logb ilogb ldexp scalbn scalbln
-	cbrt erf erfc tgamma lgamma nearbyint rint lrint llrint round lround llround trunc
-	fmod remainder copysign nextafter fdim fmax fmin fma frexp modf remquo nan""".split()
-
-# C11 classification and comparison macros do not provide a fixed scalar prototype.
-MATH_MACROS = """fpclassify isfinite isinf isnan isnormal signbit
-	isgreater isgreaterequal isless islessequal islessgreater isunordered""".split()
-
-# The byte-order operations are function-like macros on Darwin.
-BYTE_ORDER = ["htonl", "htons", "ntohl", "ntohs"]
-LEGACY_INET = ["inet_addr", "inet_ntoa"]
-
-# C11 7.29 wide string, numeric, memory and conversion functions.
-WIDE_STRINGS = """wcscpy wcsncpy wcscat wcsncat wcscmp wcscoll wcsncmp wcsxfrm
-	wcschr wcscspn wcspbrk wcsrchr wcsspn wcsstr wcstok wcslen
-	wmemchr wmemcmp wmemcpy wmemmove wmemset""".split()
-WIDE_NUMBERS = "wcstod wcstof wcstol wcstoll wcstoul wcstoull".split()
-WIDE_CONVERSIONS = "btowc wctob mbsinit mbrlen mbrtowc wcrtomb mbsrtowcs wcsrtombs".split()
-WIDE_MACROS = ["WEOF"]
-WIDE_DEFERRED = """wcstold wcsftime fwide fwprintf fwscanf swprintf swscanf vfwprintf vfwscanf
-	vswprintf vswscanf vwprintf vwscanf wprintf wscanf fgetwc fgetws fputwc fputws
-	getwc getwchar putwc putwchar ungetwc""".split()
-
-# These operations require architecture-specific layouts or fixed mode_t attributes.
-STAT_DEFERRED = """lstat fstat fstatat chmod fchmod fchmodat mkdir mkdirat
-	mkfifo mkfifoat mknod mknodat umask""".split()
-
-# Defer narrow fixed arguments and configuration requiring flags or additional records.
-SPAWN_DEFERRED = ["posix_spawn_file_actions_addopen"] + [
-	"posix_spawnattr_" + op + field for op in ("get", "set")
-	for field in ("flags", "sigmask", "sigdefault", "pgroup")]
-
-# Disposition sentinels have pointer values and cannot be called as handlers.
-SIGNAL_SENTINELS = ["SIG_DFL", "SIG_IGN", "SIG_ERR"]
-
-# These function-like macros compute status values and have no address to import.
-WAIT_MACROS = "WIFEXITED WEXITSTATUS WIFSIGNALED WTERMSIG WIFSTOPPED WSTOPSIG WIFCONTINUED".split()
-
-# Darwin declares these deprecated functions without providing usable operations.
-UNNAMED_SEMAPHORES = ["sem_init", "sem_destroy", "sem_getvalue"]
-
-# Group the lock contracts separately from operations that need a native mutex.
-RWLOCK = """pthread_rwlock_init pthread_rwlock_destroy pthread_rwlock_rdlock pthread_rwlock_wrlock
-	pthread_rwlock_tryrdlock pthread_rwlock_trywrlock pthread_rwlock_unlock""".split()
-SYNC_DEFERRED = """pthread_mutex_init pthread_mutex_destroy pthread_mutex_lock pthread_mutex_trylock
-	pthread_mutex_unlock pthread_cond_init pthread_cond_destroy pthread_cond_signal pthread_cond_broadcast
-	pthread_cond_wait pthread_cond_timedwait""".split()
-
-# Protect the shipped subset independently of the files under review. Other
-# reviewed names can be added without changing the runner or its tests.
-REQUIRED = {
-	"dlfcn.h": ["dlopen", "dlsym", "dlerror", "dlclose"],
-	"sys/mman.h": "mmap munmap mprotect msync mlock munlock madvise posix_madvise".split(),
-	"semaphore.h": "sem_open sem_close sem_unlink sem_post sem_wait sem_trywait".split(),
-	"pthread.h": RWLOCK + """pthread_create pthread_join pthread_detach pthread_equal pthread_self
-		pthread_rwlockattr_init pthread_rwlockattr_destroy""".split(),
-	"netdb.h": ["getaddrinfo", "freeaddrinfo", "getnameinfo", "gai_strerror"],
-	"sys/socket.h": """socket socketpair bind listen accept connect shutdown sockatmark getsockname
-		getpeername getsockopt setsockopt send recv sendto recvfrom""".split(),
-	"arpa/inet.h": ["inet_pton", "inet_ntop"],
-	"wchar.h": WIDE_STRINGS + WIDE_NUMBERS + WIDE_CONVERSIONS,
-	"locale.h": ["setlocale", "localeconv"],
-	"sys/time.h": ["gettimeofday", "getitimer", "setitimer", "utimes"],
-	"sys/stat.h": ["stat", "futimens", "utimensat"],
-	"time.h": """clock clock_gettime clock_getres timespec_get time difftime
-		gmtime localtime gmtime_r localtime_r mktime strftime""".split(),
-	"dirent.h": "opendir fdopendir dirfd readdir rewinddir telldir seekdir closedir".split(),
-	"fcntl.h": ["open", "fcntl"],
-	"spawn.h": """posix_spawn posix_spawnp posix_spawnattr_init posix_spawnattr_destroy
-		posix_spawn_file_actions_init posix_spawn_file_actions_destroy
-		posix_spawn_file_actions_addclose posix_spawn_file_actions_adddup2""".split(),
-	"signal.h": ["raise", "kill", "signal"],
-	"sys/wait.h": ["wait", "waitpid"],
-	"unistd.h": "read write dup dup2 close fsync lseek fork execvp getpid getppid".split(),
-	"math.h": [name + suffix for name in MATH for suffix in ("", "f")],
-	"stdlib.h": ["aligned_alloc", "atof", "atoi", "atol", "atoll"] + END_POINTERS["stdlib.h"],
-	"inttypes.h": END_POINTERS["inttypes.h"],
-	"ctype.h": CHARACTERS,
-	"wctype.h": WIDE_CHARACTERS,
-	"string.h": """memchr memcmp memcpy memmove memset strcat strchr strcmp strcoll strcpy strcspn
-		strerror strlen strncat strncmp strncpy strpbrk strrchr strspn strstr strtok strxfrm""".split(),
-	"strings.h": "bcmp bcopy bzero ffs index rindex strcasecmp strncasecmp".split(),
-	"stdio.h": STREAMS + ["fprintf", "snprintf", "scanf", "fscanf"],
-}
-# ISO C11 7.24 excludes optional Annex K. Streams cover a sample of 7.21.
-PILOTS = {
-	"dlfcn.h": REQUIRED["dlfcn.h"],
-	"sys/mman.h": REQUIRED["sys/mman.h"] + ["shm_open", "shm_unlink"],
-	"mach/mach_time.h": """mach_absolute_time mach_timebase_info mach_wait_until mach_approximate_time
-		mach_continuous_time mach_continuous_approximate_time""".split(),
-	"semaphore.h": REQUIRED["semaphore.h"] + UNNAMED_SEMAPHORES,
-	"pthread.h": REQUIRED["pthread.h"] + SYNC_DEFERRED + ["pthread_attr_init", "pthread_attr_destroy", "pthread_exit", "pthread_cancel"],
-	"netdb.h": REQUIRED["netdb.h"] + ["gethostbyname", "gethostbyaddr"],
-	"sys/socket.h": REQUIRED["sys/socket.h"] + ["sendmsg", "recvmsg"],
-	"arpa/inet.h": REQUIRED["arpa/inet.h"] + LEGACY_INET,
-	"wchar.h": REQUIRED["wchar.h"] + WIDE_DEFERRED,
-	"locale.h": REQUIRED["locale.h"],
-	"sys/stat.h": REQUIRED["sys/stat.h"] + STAT_DEFERRED,
-	"dirent.h": REQUIRED["dirent.h"] + ["readdir_r", "scandir", "alphasort"],
-	"sys/time.h": REQUIRED["sys/time.h"],
-	"time.h": REQUIRED["time.h"],
-	"fcntl.h": REQUIRED["fcntl.h"],
-	"spawn.h": REQUIRED["spawn.h"],
-	"signal.h": REQUIRED["signal.h"],
-	"sys/wait.h": REQUIRED["sys/wait.h"],
-	"unistd.h": REQUIRED["unistd.h"],
-	"math.h": REQUIRED["math.h"],
-	"inttypes.h": REQUIRED["inttypes.h"],
-	"ctype.h": CHARACTERS,
-	"wctype.h": WIDE_CHARACTERS,
-	# ISO C11 7.22.5 exercises fixed-arity comparison callbacks.
-	"stdlib.h": CALLBACKS + REQUIRED["stdlib.h"] + ["strtold"],
-	"string.h": REQUIRED["string.h"],
-	"strings.h": REQUIRED["strings.h"],
-	"stdio.h": REQUIRED["stdio.h"],
-}
-
-
-# Previous native coverage is a minimum, independent of the suggestion samples.
-NATIVE_REQUIRED = {key: set(names) for key, names in REQUIRED.items()}
-NATIVE_REQUIRED["stdio.h"].update("dprintf fileno puts rename printf sscanf".split())
-NATIVE_REQUIRED["stdlib.h"].update("calloc mkdtemp realloc realpath getenv free malloc exit mkstemp unsetenv".split())
-NATIVE_REQUIRED["unistd.h"].update("access link rmdir unlink readlink _exit".split())
-NATIVE_REQUIRED["errno.h"] = {"errno_location"}
+def required_constants(host, arch):
+	"""Group independent minimum names by C type and width. Clang supplies the values."""
+	groups = {key: {("int", 32): list(names)} for key, names in COVERAGE["integers"].items()}
+	for key, rows in COVERAGE["typed_integers"].items():
+		for ctype, bits, names in rows:
+			groups.setdefault(key, {}).setdefault((ctype, bits), []).extend(names)
+	groups.setdefault("float.h", {}).setdefault(("int", 32), []).extend(FLOAT_INTEGERS)
+	if host == "darwin":
+		groups["fcntl.h"]["int", 32].extend(DARWIN["fcntl"])
+	wide = "unsigned int" if (host, arch) == ("linux", "aarch64") else "int"
+	groups.setdefault("wchar.h", {}).setdefault((wide, 32), []).extend(("WCHAR_MIN", "WCHAR_MAX"))
+	return groups
 
 
 def probe_header(header):

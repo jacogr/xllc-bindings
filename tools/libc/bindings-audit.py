@@ -233,26 +233,12 @@ def probe(clang, *, types=None, header_name="string.h", names=None):
 	ast = json.loads(compile_c(header, "-fsyntax-only", "-Xclang", "-ast-dump=json").stdout)
 	visible = {node["name"] for node in ast["inner"] if node["kind"] == "FunctionDecl"
 		and not node.get("isImplicit") and not node["name"].startswith("_")}
-	if header_name == "arpa/inet.h":
-		# Darwin supplies macros where glibc exposes addressable byte-order functions.
+	# Byte-order operations may be functions or macros. Only observed
+	# function-like and pointer macros justify their respective skip records.
+	if header_name in ABI["FUNCTION_MACROS"]:
 		dispatch = set(re.findall(r"^#define (\w+)\(", pre.stdout, re.M))
-		visible.update(dispatch.intersection(ABI["BYTE_ORDER"]))
-	if header_name == "dlfcn.h":
-		# Special lookup handles are macros, not addressable functions.
-		visible.update(macros.keys() & {"RTLD_DEFAULT", "RTLD_NEXT"})
-	if header_name == "sys/mman.h" and "MAP_FAILED" in macros:
-		# The failure sentinel is a pointer macro on both systems.
-		visible.add("MAP_FAILED")
-	if header_name == "semaphore.h" and "SEM_FAILED" in macros:
-		# The failure sentinel is a pointer macro on both systems.
-		visible.add("SEM_FAILED")
-	if header_name == "signal.h":
-		# Recognize only the pointer sentinels present in the selected headers.
-		visible.update(macros.keys() & set(ABI["SIGNAL_SENTINELS"]))
-	if header_name in ("math.h", "sys/wait.h"):
-		# Only observed function-like macros justify computed omission records.
-		dispatch = set(re.findall(r"^#define (\w+)\(", pre.stdout, re.M))
-		visible.update(dispatch.intersection(ABI["MATH_MACROS" if header_name == "math.h" else "WAIT_MACROS"]))
+		visible.update(dispatch.intersection(ABI["FUNCTION_MACROS"][header_name]))
+	visible.update(macros.keys() & set(ABI["POINTER_MACROS"].get(header_name, ())))
 	addresses = ABI["addresses"](ir)
 	return metadata, visible, addresses, ir
 
@@ -780,10 +766,9 @@ def audit(clang, path, *, suggest=False, header="string.h", sample=None):
 	expected, actual = signatures(native, extended=extended), signatures(ir, extended=extended)
 	bound, skipped, missing = {}, {}, []
 	stale = {name: skips[name] for name in skips.keys() - visible - set(names)}
-	if header == "wchar.h":
-		# The shared WEOF sentinel remains in wctype.h.
-		for macro in ABI["WIDE_MACROS"]:
-			stale.pop(macro, None)
+	for macro in ABI["SHARED_MACROS"].get(header, ()):
+		# Another provider owns the shared constant, e.g. wctype.h for WEOF.
+		stale.pop(macro, None)
 	if header == "fcntl.h":
 		# The native integer probe accounts for intentional flag omissions separately.
 		for flag in ABI["fcntl_omissions"](sys.platform):

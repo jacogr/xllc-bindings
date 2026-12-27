@@ -1,0 +1,248 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "required": {
+    "dlfcn.h": ["dlopen", "dlsym", "dlerror", "dlclose"],
+    "sys/mman.h": [
+      "mmap", "munmap", "mprotect", "msync", "mlock", "munlock", "madvise", "posix_madvise"
+    ],
+    "semaphore.h": ["sem_open", "sem_close", "sem_unlink", "sem_post", "sem_wait", "sem_trywait"],
+    "pthread.h": [
+      "pthread_create", "pthread_join", "pthread_detach", "pthread_equal", "pthread_self",
+      "pthread_rwlockattr_init", "pthread_rwlockattr_destroy"
+    ],
+    "netdb.h": ["getaddrinfo", "freeaddrinfo", "getnameinfo", "gai_strerror"],
+    "sys/socket.h": [
+      "socket", "socketpair", "bind", "listen", "accept", "connect", "shutdown", "sockatmark",
+      "getsockname", "getpeername", "getsockopt", "setsockopt", "send", "recv", "sendto", "recvfrom"
+    ],
+    "arpa/inet.h": ["inet_pton", "inet_ntop"],
+    "wchar.h": [
+      "wcscpy", "wcsncpy", "wcscat", "wcsncat", "wcscmp", "wcscoll", "wcsncmp", "wcsxfrm", "wcschr",
+      "wcscspn", "wcspbrk", "wcsrchr", "wcsspn", "wcsstr", "wcstok", "wcslen", "wmemchr", "wmemcmp",
+      "wmemcpy", "wmemmove", "wmemset"
+    ],
+    "locale.h": ["setlocale", "localeconv"],
+    "sys/stat.h": ["stat", "futimens", "utimensat"],
+    "dirent.h": [
+      "opendir", "fdopendir", "dirfd", "readdir", "rewinddir", "telldir", "seekdir", "closedir"
+    ],
+    "sys/time.h": ["gettimeofday", "getitimer", "setitimer", "utimes"],
+    "time.h": [
+      "clock", "clock_gettime", "clock_getres", "timespec_get", "time", "difftime", "gmtime", "localtime",
+      "gmtime_r", "localtime_r", "mktime", "strftime"
+    ],
+    "fcntl.h": ["open", "fcntl"],
+    "spawn.h": [
+      "posix_spawn", "posix_spawnp", "posix_spawnattr_init", "posix_spawnattr_destroy",
+      "posix_spawn_file_actions_init", "posix_spawn_file_actions_destroy",
+      "posix_spawn_file_actions_addclose", "posix_spawn_file_actions_adddup2"
+    ],
+    "signal.h": ["raise", "kill", "signal"],
+    "sys/wait.h": ["wait", "waitpid"],
+    "unistd.h": [
+      "read", "write", "dup", "dup2", "close", "fsync", "lseek", "fork", "execvp", "getpid", "getppid"
+    ],
+    "ctype.h": [
+      "isalnum", "isalpha", "isblank", "iscntrl", "isdigit", "isgraph", "islower", "isprint", "ispunct",
+      "isspace", "isupper", "isxdigit", "tolower", "toupper"
+    ],
+    "wctype.h": [
+      "iswalnum", "iswalpha", "iswblank", "iswcntrl", "iswdigit", "iswgraph", "iswlower", "iswprint",
+      "iswpunct", "iswspace", "iswupper", "iswxdigit", "towlower", "towupper", "wctype", "iswctype",
+      "wctrans", "towctrans"
+    ],
+    "stdlib.h": ["aligned_alloc", "atof", "atoi", "atol", "atoll"],
+    "string.h": [
+      "memchr", "memcmp", "memcpy", "memmove", "memset", "strcat", "strchr", "strcmp", "strcoll", "strcpy",
+      "strcspn", "strerror", "strlen", "strncat", "strncmp", "strncpy", "strpbrk", "strrchr", "strspn",
+      "strstr", "strtok", "strxfrm"
+    ],
+    "strings.h": [
+      "bcmp", "bcopy", "bzero", "ffs", "index", "rindex", "strcasecmp", "strncasecmp"
+    ],
+    "stdio.h": ["fprintf", "snprintf", "scanf", "fscanf"]
+  },
+  "rwlock": [
+    "pthread_rwlock_init", "pthread_rwlock_destroy", "pthread_rwlock_rdlock", "pthread_rwlock_wrlock",
+    "pthread_rwlock_tryrdlock", "pthread_rwlock_trywrlock", "pthread_rwlock_unlock"
+  ],
+  "streams": [
+    "fopen", "fread", "fwrite", "ferror", "fclose", "tmpfile", "fseek", "fflush", "fgetc", "fputc",
+    "feof", "clearerr", "ftell", "rewind", "fgets", "fputs"
+  ],
+  "callbacks": ["qsort", "bsearch"],
+  "end_pointers": {
+    "stdlib.h": ["strtol", "strtoll", "strtoul", "strtoull", "strtod", "strtof"],
+    "inttypes.h": ["strtoimax", "strtoumax"]
+  },
+  "math": [
+    "sqrt", "fabs", "floor", "ceil", "sin", "cos", "exp", "log", "pow", "hypot", "acos", "asin", "atan",
+    "atan2", "tan", "acosh", "asinh", "atanh", "cosh", "sinh", "tanh", "exp2", "expm1", "log10", "log1p",
+    "log2", "logb", "ilogb", "ldexp", "scalbn", "scalbln", "cbrt", "erf", "erfc", "tgamma", "lgamma",
+    "nearbyint", "rint", "lrint", "llrint", "round", "lround", "llround", "trunc", "fmod", "remainder",
+    "copysign", "nextafter", "fdim", "fmax", "fmin", "fma", "frexp", "modf", "remquo", "nan"
+  ],
+  "wide_numbers": ["wcstod", "wcstof", "wcstol", "wcstoll", "wcstoul", "wcstoull"],
+  "wide_conversions": [
+    "btowc", "wctob", "mbsinit", "mbrlen", "mbrtowc", "wcrtomb", "mbsrtowcs", "wcsrtombs"
+  ],
+  "native_only": {
+    "stdio.h": ["dprintf", "fileno", "puts", "rename", "printf", "sscanf"],
+    "stdlib.h": [
+      "calloc", "mkdtemp", "realloc", "realpath", "getenv", "free", "malloc", "exit", "mkstemp",
+      "unsetenv"
+    ],
+    "unistd.h": ["access", "link", "rmdir", "unlink", "readlink", "_exit"],
+    "errno.h": ["errno_location"]
+  },
+  "deferred": {
+    "sys/mman.h": ["shm_open", "shm_unlink"],
+    "pthread.h": [
+      "pthread_mutex_init", "pthread_mutex_destroy", "pthread_mutex_lock", "pthread_mutex_trylock",
+      "pthread_mutex_unlock", "pthread_cond_init", "pthread_cond_destroy", "pthread_cond_signal",
+      "pthread_cond_broadcast", "pthread_cond_wait", "pthread_cond_timedwait", "pthread_attr_init",
+      "pthread_attr_destroy", "pthread_exit", "pthread_cancel"
+    ],
+    "netdb.h": ["gethostbyname", "gethostbyaddr"],
+    "sys/socket.h": ["sendmsg", "recvmsg"],
+    "arpa/inet.h": ["inet_addr", "inet_ntoa"],
+    "wchar.h": [
+      "wcstold", "wcsftime", "fwide", "fwprintf", "fwscanf", "swprintf", "swscanf", "vfwprintf",
+      "vfwscanf", "vswprintf", "vswscanf", "vwprintf", "vwscanf", "wprintf", "wscanf", "fgetwc", "fgetws",
+      "fputwc", "fputws", "getwc", "getwchar", "putwc", "putwchar", "ungetwc"
+    ],
+    "sys/stat.h": [
+      "lstat", "fstat", "fstatat", "chmod", "fchmod", "fchmodat", "mkdir", "mkdirat", "mkfifo", "mkfifoat",
+      "mknod", "mknodat", "umask"
+    ],
+    "dirent.h": ["readdir_r", "scandir", "alphasort"],
+    "stdlib.h": ["strtold"]
+  },
+  "omitted": {
+    "errno.h": ["errno"],
+    "limits.h": ["CHAR_MIN", "CHAR_MAX"],
+    "sys/wait.h": ["waitid"],
+    "signal.h": ["sigaction"],
+    "time.h": ["asctime", "ctime", "asctime_r", "ctime_r"],
+    "float.h": ["FLT_ROUNDS", "LDBL_MAX", "LDBL_MIN", "LDBL_TRUE_MIN", "LDBL_EPSILON"],
+    "math.h": ["nexttoward", "nexttowardf", "nexttowardl"],
+    "stdio.h": [
+      "sprintf", "vprintf", "vfprintf", "vsnprintf", "vsprintf", "vscanf", "vfscanf", "vsscanf"
+    ],
+    "spawn.h": ["posix_spawn_file_actions_addopen"]
+  },
+  "shared_macros": {"wchar.h": ["WEOF"]},
+  "function_macros": {
+    "arpa/inet.h": ["htonl", "htons", "ntohl", "ntohs"],
+    "math.h": [
+      "fpclassify", "isfinite", "isinf", "isnan", "isnormal", "signbit", "isgreater", "isgreaterequal",
+      "isless", "islessequal", "islessgreater", "isunordered"
+    ],
+    "sys/wait.h": [
+      "WIFEXITED", "WEXITSTATUS", "WIFSIGNALED", "WTERMSIG", "WIFSTOPPED", "WSTOPSIG", "WIFCONTINUED"
+    ]
+  },
+  "pointer_macros": {
+    "dlfcn.h": ["RTLD_DEFAULT", "RTLD_NEXT"],
+    "sys/mman.h": ["MAP_FAILED"],
+    "semaphore.h": ["SEM_FAILED"],
+    "signal.h": ["SIG_DFL", "SIG_IGN", "SIG_ERR"]
+  },
+  "integers": {
+    "dlfcn.h": [
+      "RTLD_LAZY", "RTLD_NOW", "RTLD_LOCAL", "RTLD_GLOBAL", "RTLD_NOLOAD", "RTLD_NODELETE"
+    ],
+    "sys/mman.h": [
+      "PROT_NONE", "PROT_READ", "PROT_WRITE", "PROT_EXEC", "MAP_SHARED", "MAP_PRIVATE", "MAP_FIXED",
+      "MAP_ANONYMOUS", "MS_ASYNC", "MS_INVALIDATE", "MS_SYNC", "MADV_NORMAL", "MADV_RANDOM",
+      "MADV_SEQUENTIAL", "MADV_WILLNEED", "MADV_DONTNEED", "POSIX_MADV_NORMAL", "POSIX_MADV_RANDOM",
+      "POSIX_MADV_SEQUENTIAL", "POSIX_MADV_WILLNEED", "POSIX_MADV_DONTNEED"
+    ],
+    "netdb.h": [
+      "AI_PASSIVE", "AI_CANONNAME", "AI_NUMERICHOST", "AI_NUMERICSERV", "AI_ADDRCONFIG", "AI_V4MAPPED",
+      "AI_ALL", "NI_NUMERICHOST", "NI_NUMERICSERV", "NI_NAMEREQD", "NI_DGRAM", "NI_NOFQDN", "EAI_AGAIN",
+      "EAI_BADFLAGS", "EAI_FAIL", "EAI_FAMILY", "EAI_MEMORY", "EAI_NONAME", "EAI_SERVICE", "EAI_SOCKTYPE",
+      "EAI_SYSTEM", "EAI_OVERFLOW"
+    ],
+    "arpa/inet.h": ["INET_ADDRSTRLEN", "INET6_ADDRSTRLEN"],
+    "sys/socket.h": [
+      "AF_INET", "AF_INET6", "AF_UNIX", "AF_UNSPEC", "SOCK_STREAM", "SOCK_DGRAM", "SHUT_RD", "SHUT_WR",
+      "SHUT_RDWR", "MSG_PEEK", "SOL_SOCKET", "SO_TYPE", "SO_ERROR", "SO_REUSEADDR"
+    ],
+    "netinet/in.h": ["IPPROTO_TCP", "IPPROTO_UDP"],
+    "signal.h": [
+      "SIGHUP", "SIGINT", "SIGQUIT", "SIGILL", "SIGTRAP", "SIGABRT", "SIGFPE", "SIGKILL", "SIGSEGV",
+      "SIGPIPE", "SIGALRM", "SIGTERM", "SIGTTIN", "SIGTTOU", "SIGBUS", "SIGSTOP", "SIGTSTP", "SIGCONT",
+      "SIGCHLD", "SIGUSR1", "SIGUSR2"
+    ],
+    "locale.h": ["LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MONETARY", "LC_NUMERIC", "LC_TIME"],
+    "sys/wait.h": ["WNOHANG", "WUNTRACED", "WCONTINUED"],
+    "sys/stat.h": ["S_IFMT", "S_IFDIR", "S_IFREG"],
+    "dirent.h": ["DT_UNKNOWN", "DT_DIR", "DT_REG", "DT_LNK"],
+    "sys/time.h": ["ITIMER_REAL", "ITIMER_VIRTUAL", "ITIMER_PROF"],
+    "time.h": [
+      "CLOCK_REALTIME", "CLOCK_MONOTONIC", "CLOCK_PROCESS_CPUTIME_ID", "CLOCK_THREAD_CPUTIME_ID",
+      "TIME_UTC"
+    ],
+    "errno.h": [
+      "E2BIG", "EACCES", "EADDRINUSE", "EADDRNOTAVAIL", "EAFNOSUPPORT", "EAGAIN", "EALREADY", "EBADF",
+      "EBADMSG", "EBUSY", "ECANCELED", "ECHILD", "ECONNABORTED", "ECONNREFUSED", "ECONNRESET", "EDEADLK",
+      "EDESTADDRREQ", "EDOM", "EDQUOT", "EEXIST", "EFAULT", "EFBIG", "EHOSTDOWN", "EHOSTUNREACH", "EIDRM",
+      "EILSEQ", "EINPROGRESS", "EINTR", "EINVAL", "EIO", "EISCONN", "EISDIR", "ELOOP", "EMFILE", "EMLINK",
+      "EMSGSIZE", "EMULTIHOP", "ENAMETOOLONG", "ENETDOWN", "ENETRESET", "ENETUNREACH", "ENFILE", "ENOBUFS",
+      "ENODATA", "ENODEV", "ENOENT", "ENOEXEC", "ENOLCK", "ENOLINK", "ENOMEM", "ENOMSG", "ENOPROTOOPT",
+      "ENOSPC", "ENOSR", "ENOSTR", "ENOSYS", "ENOTBLK", "ENOTCONN", "ENOTDIR", "ENOTEMPTY",
+      "ENOTRECOVERABLE", "ENOTSOCK", "ENOTSUP", "ENOTTY", "ENXIO", "EOPNOTSUPP", "EOVERFLOW", "EOWNERDEAD",
+      "EPERM", "EPFNOSUPPORT", "EPIPE", "EPROTO", "EPROTONOSUPPORT", "EPROTOTYPE", "ERANGE", "EREMOTE",
+      "EROFS", "ESHUTDOWN", "ESOCKTNOSUPPORT", "ESPIPE", "ESRCH", "ESTALE", "ETIME", "ETIMEDOUT",
+      "ETOOMANYREFS", "ETXTBSY", "EUSERS", "EWOULDBLOCK", "EXDEV"
+    ],
+    "limits.h": [
+      "CHAR_BIT", "MB_LEN_MAX", "SCHAR_MIN", "SCHAR_MAX", "UCHAR_MAX", "SHRT_MIN", "SHRT_MAX", "USHRT_MAX",
+      "INT_MIN", "INT_MAX"
+    ],
+    "fcntl.h": [
+      "F_DUPFD", "F_GETFD", "F_SETFD", "F_GETFL", "F_SETFL", "FD_CLOEXEC", "F_DUPFD_CLOEXEC", "O_RDONLY",
+      "O_WRONLY", "O_RDWR", "O_ACCMODE", "O_APPEND", "O_CLOEXEC", "O_CREAT", "O_DSYNC", "O_EXCL",
+      "O_DIRECTORY", "O_NOFOLLOW", "O_NOCTTY", "O_NONBLOCK", "O_SYNC", "O_TRUNC", "S_IRUSR", "S_IWUSR",
+      "S_IXUSR", "S_IRWXU", "S_IRGRP", "S_IWGRP", "S_IXGRP", "S_IRWXG", "S_IROTH", "S_IWOTH", "S_IXOTH",
+      "S_IRWXO"
+    ],
+    "stdio.h": ["SEEK_SET", "SEEK_END"],
+    "unistd.h": ["STDIN_FILENO", "STDOUT_FILENO", "STDERR_FILENO", "X_OK"]
+  },
+  "typed_integers": {
+    "dirent.h": [["size_t", 64, ["DirentTypeOffset", "DirentNameOffset"]]],
+    "time.h": [["clock_t", 64, ["CLOCKS_PER_SEC"]]],
+    "limits.h": [
+      ["unsigned int", 32, ["UINT_MAX"]], ["long", 64, ["LONG_MIN", "LONG_MAX"]],
+      ["unsigned long", 64, ["ULONG_MAX"]], ["long long", 64, ["LLONG_MIN", "LLONG_MAX"]],
+      ["unsigned long long", 64, ["ULLONG_MAX"]]
+    ]
+  },
+  "darwin": {
+    "aliases": {"errno.h": {"@__error": "@errno_location"}},
+    "functions": {
+      "mach-o/dyld.h": ["_NSGetExecutablePath"],
+      "mach/mach_time.h": ["mach_absolute_time"]
+    },
+    "mach_clocks": [
+      "mach_timebase_info", "mach_wait_until", "mach_approximate_time", "mach_continuous_time",
+      "mach_continuous_approximate_time"
+    ],
+    "fcntl": ["F_GETPATH"]
+  },
+  "linux": {
+    "aliases": {
+      "errno.h": {"@__errno_location": "@errno_location"},
+      "stdio.h": {
+        "@__isoc99_scanf": "@scanf",
+        "@__isoc99_fscanf": "@fscanf",
+        "@__isoc99_sscanf": "@sscanf"
+      }
+    },
+    "functions": {"semaphore.h": ["sem_init", "sem_destroy", "sem_getvalue"]},
+    "omitted": {"semaphore.h": ["sem_timedwait"]}
+  }
+}
