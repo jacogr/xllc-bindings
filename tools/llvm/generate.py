@@ -202,7 +202,7 @@ def main():
 		rows = signatures(args.selection, args.library, args.llvm_config)
 		files = modules(rows)
 		output = ROOT / "build/llvm/signatures.tsv"
-		output.parent.mkdir(exist_ok=True)
+		output.parent.mkdir(parents=True, exist_ok=True)
 		output.write_bytes("".join("\t".join(row) + "\n" for row in rows).encode("ascii"))
 		args.output_dir.mkdir(parents=True, exist_ok=True)
 		for name, data in files.items():
