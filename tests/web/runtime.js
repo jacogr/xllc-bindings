@@ -1,11 +1,8 @@
 // Copyright (c) 2026 xllc contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { check } from "./check.js";
 import { createHost, load } from "./web.js";
-
-function check(condition, message) {
-	if (!condition) throw new Error(message);
-}
 
 function throws(action, type) {
 	try { action(); } catch (error) { if (error instanceof type) return; throw error; }

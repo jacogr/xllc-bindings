@@ -1,0 +1,50 @@
+# Copyright (c) 2026 xllc contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Independent C API results for sample.toml, in selection order.
+signatures = [
+    ["arithmetic", "llvm.sadd.with.overflow.i32", "{ i32, i1 } (i32, i32)"],
+    ["memory", "llvm.memcpy.p0.p0.i64", "void (ptr, ptr, i64, i1)"],
+    ["control", "llvm.trap", "void ()"],
+]
+
+# Each TOML input must be rejected before attempting to open libLLVM.
+invalid = [
+    ['control.plain = ["unknown"]', "unknown"],
+    ['control.plain = ["trap", "trap"]', "duplicate"],
+    ['overloads.integer = ["i8", "i8"]', "duplicate"],
+    ['overloads.even_bytes = ["i8"]', "even_bytes"],
+    ['''overloads.integer = ["i8"]
+bit.integer = ["bswap"]''', "bswap"],
+    ['overloads.copy = ["p0 i32"]', "copy"],
+    ['overloads.conversion = ["f32 i32"]', "conversion"],
+    ['overloads.plain = ["i32"]', "reserved"],
+    ['bit.integer = ["ctlz"]', "missing overloads.integer"],
+]
+
+# Change only the inventory slots for the copy operation.
+copy_slots = [
+    [["ptr", "int"], "expected 2 independent"],
+    [["ptr", "int", "ptr"], "slot 1 expects int"],
+    [["ptr", "ptr", "any"], "unsupported slot"],
+]
+
+[overflow]
+alias = "%Overflow = &alias<T> { value: T, overflow: i1 }"
+rows = [
+    ["arithmetic", "llvm.sadd.with.overflow.i8", "{ i8, i1 } (i8, i8)"],
+    ["arithmetic", "llvm.umul.with.overflow.i128", "{ i128, i1 } (i128, i128)"],
+]
+declarations = [
+    "declare %Overflow(i8) @llvm.sadd.with.overflow.i8(i8, i8)",
+    "declare %Overflow(i128) @llvm.umul.with.overflow.i128(i128, i128)",
+]
+invalid = ["arithmetic", "llvm.sadd.with.overflow.i8", "{ i8, i8 } (i8, i8)"]
+
+# Check only the relevant fields of each intrinsic inventory entry.
+[shapes]
+"llvm.va_start" = { slots = ["ptr"] }
+"llvm.sadd.with.overflow" = { slots = ["int"], results = ["arg0", "mask(0)"], parameters = ["match(0)", "match(0)"] }
+"llvm.memcpy" = { slots = ["ptr", "ptr", "int"], results = [], parameters = ["arg0", "arg1", "arg2", "imm:i1"] }
+"llvm.masked.gather" = { slots = ["vector", "ptrvector(0)"] }
+"llvm.vector.deinterleave2" = { results = ["nth2(0)", "nth2(0)"] }
