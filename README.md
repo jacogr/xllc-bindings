@@ -3,16 +3,58 @@ Copyright (c) 2026 xllc contributors
 SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
-## xllc-bindings-llvm
+## XLLC bindings
 
-LLVM bindings, usable in [xllc](https://github.com/jacogr/xllc/)
+Bindings for [XLLC](https://github.com/jacogr/xllc/).
 
-## Generating intrinsic signatures
+## Using LLVM intrinsics
+
+Pass the binding root to XLLC with `xllc build main.xlls -I bindings -o main.bc`.
+A consumer needs only the committed sources and its usual XLLC toolchain.
+There is no bindings runtime or generator dependency.
+
+```llvm
+&import <llvm/bit> { @llvm.ctpop.i64 }
+
+define i32 @main() {
+    %n = @llvm.ctpop.i64(7)
+    %result = trunc i64 %n to i32
+    &ret %result
+}
+```
+
+The five [LLVM modules](bindings/llvm/) expose 161 declarations from 44 families.
+
+| Import | Declarations | Examples |
+| --- | ---: | --- |
+| `<llvm/bit>` | 34 | Population count, byte swap, funnel shifts |
+| `<llvm/memory>` | 6 | Copy, move, fill |
+| `<llvm/arithmetic>` | 93 | Saturation, overflow, integer minima and maxima |
+| `<llvm/math>` | 26 | Square root, fused multiply-add, rounding |
+| `<llvm/control>` | 2 | Trap and debug trap |
+
+Copy and move accept a read-only source through `ptr(&const)`. The destination
+must be writable. LLVM enforces the constant flags documented beside the
+memory, leading/trailing zero count and absolute value declarations.
+
+The 30 overflow declarations return literal aggregates. Use a native call and
+`extractvalue` to read the result or overflow flag.
+
+```llvm
+&import <llvm/arithmetic> { @llvm.sadd.with.overflow.i32 }
+
+define i32 @main() {
+    %pair = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 40, i32 2)
+    %sum = extractvalue { i32, i1 } %pair, 0
+    &ret %sum
+}
+```
+
+## Generating LLVM intrinsic signatures
 
 Maintainers need Make, Python 3.11 or newer and the LLVM 22.1.8 shared library.
 Python uses only the standard library. The generator checks the loaded library’s
-version. Consumers of the forthcoming committed modules will need no generator
-or libLLVM development installation.
+version and writes the reviewed declarations to `bindings/llvm/`.
 
 With the matching `llvm-config` on `PATH`, run `make generate` and
 `make test-generator`. To select a specific installation, use either option below.
@@ -26,15 +68,15 @@ The first command locates `libLLVM.dylib` on macOS or `libLLVM.so` on Linux
 in the directory reported by `llvm-config --libdir`. Set `LIBLLVM` directly
 for a versioned filename or an installation without `llvm-config`.
 
-[tools/selection.toml](tools/selection.toml) lists the reviewed families in
+[tools/llvm/selection.toml](tools/llvm/selection.toml) lists the reviewed families in
 module order. Each string under `[overloads]` is one ordered tuple of independent
 types. For example, `"p0 p0 i64"` selects two address-space-zero pointers and
 a 64-bit length for a copy. The reserved `plain` group takes no overload types.
 The generator rejects unreviewed combinations, including `bswap` on `i8`,
 before loading LLVM. Adding a family or tuple requires reviewing the corresponding
-allowlist in [tools/generate.py](tools/generate.py).
+allowlist in [tools/llvm/generate.py](tools/llvm/generate.py).
 
-`build/signatures.tsv` contains one row per declaration in selection order.
+`build/llvm/signatures.tsv` contains one row per declaration in selection order.
 Its three tab-separated fields are the module, LLVM symbol and LLVM function
 type. The generator looks up intrinsic IDs by name and checks overload status
 before requesting declarations. It reads each symbol and function type from
