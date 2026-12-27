@@ -15,6 +15,7 @@ import sys
 import tempfile
 
 from decimal import Decimal, InvalidOperation
+from typing import NamedTuple
 
 
 build = Path("build/libc")
@@ -116,11 +117,7 @@ def check_binding_abi(abi, clang, reviewed, expanded):
 	"""Check physical symbols and lowered prototypes against the native C headers."""
 	flags = [*binding_sdk_flags(), "-std=c11", "-O0", "-fno-builtin", "-S", "-emit-llvm", "-x", "c", "-", "-o", "-"]
 	linker = abi["linker_name"]
-	# The catalogue requires the noreturn annotation separately from the C call shape.
-	normalized, matches = re.subn(r"(@_exit\([^()]*\)) noreturn$", r"\1", expanded, flags=re.M)
-	if matches != 1:
-		sys.exit("native_c_bindings: lost _exit noreturn")
-	actual = abi["signatures"](normalized, extended=True)
+	actual = abi["signatures"](expanded, extended=True)
 	for key, functions in reviewed.items():
 		if not functions:
 			# Constant-only and inactive headers have no addresses to take.
@@ -150,9 +147,6 @@ def check_integer_constants(abi, clang, constants, expanded):
 	"""Compare imported decimal operands with the host's C types and mathematical values."""
 	values = {(name, int(width)): int(value) for name, width, value in
 		re.findall(r"^@integer_(\w+) = constant i(\d+) (-?\d+)$", expanded, re.M)}
-	if "@wide_eof = constant i32 -1" not in expanded.splitlines():
-		# The native wctype.h probe separately checks the host bit pattern.
-		sys.exit("native_c_bindings: changed WEOF sentinel")
 	for key, groups in constants.items():
 		# Use a separate translation unit per header to avoid incidental macro definitions.
 		probe = [abi["probe_header"](key)]
@@ -544,18 +538,22 @@ def check_consumers(driver, env):
 		sys.exit(f"native_c_bindings: wrong rejected calls {actual}")
 
 
-def native_c_bindings():
-	"""Check path-derived header imports against independent host ABI evidence."""
-	tools = catalogue
-	headers = tools["inventory"](directory)
-	select = tools["SOURCE"]["selected_ranges"]
-	env = dict(os.environ)
-	clang = [os.environ.get("CLANG") or str(llvm / "clang")]
-	link = clang + binding_sdk_flags() + shlex.split(os.environ.get("LDFLAGS", ""))
-	abi = runpy.run_path("tools/libc/binding_abi.py")
-	native = tools["SOURCE"]["native_profile"]()
-	for host, arch in tools["SOURCE"]["PROFILES"]:
-		# Audit every supported selection, then compile only for this machine.
+class Catalogue(NamedTuple):
+	"""Validated source evidence and the generated consumer fragment for each header."""
+	sources: dict
+	functions: dict
+	constants: dict
+	origins: dict
+	alias_refs: dict
+	skips: set
+
+
+def catalogue_profiles(abi):
+	"""Validate every target selection independently of the installed toolchain."""
+	headers = catalogue["inventory"](directory)
+	select = catalogue["SOURCE"]["selected_ranges"]
+	for host, arch in catalogue["SOURCE"]["PROFILES"]:
+		sources = {}
 		exports = abi["aliases"](host)
 		origins = {}
 		reviewed = {key: {} for key in headers}
@@ -583,6 +581,7 @@ def native_c_bindings():
 				# Keep exceptional redirects fixed. Other public names are checked by Clang.
 				if (key, physical) in exports and exports.pop((key, physical)) != public:
 					sys.exit(f"native_c_bindings: unexpected {host} alias {physical} as {public}")
+			start = len(requests)
 			requests.append(f"&import <{key}> as h{index}")
 			active = re.findall(r"^\s*&const\s+(\w+)\s*=", body, re.M)
 			groups = {kind: list(names) for kind, names in required.get(key, {}).items()}
@@ -637,6 +636,7 @@ def native_c_bindings():
 					# Both source names must lower to the same physical address.
 					alias_refs[name] = len(requests) - 1
 					requests.append(f"@ref{len(requests)} = constant ptr h{index}::{name}")
+			sources[key] = "\n".join(requests[start:]) + "\n"
 		if exports:
 			# The physical functions may still link after losing their public aliases.
 			sys.exit(f"native_c_bindings: missing {host} aliases {exports}")
@@ -659,13 +659,26 @@ def native_c_bindings():
 		if omissions - skips:
 			# Additional reasoned omissions are allowed without editing the coverage floor.
 			sys.exit(f"native_c_bindings: {host} missing omissions {omissions - skips}")
+		yield (host, arch), Catalogue(sources, reviewed, constants, origins, alias_refs, skips)
+
+
+def native_c_bindings():
+	"""Check path-derived header imports against independent host ABI evidence."""
+	tools = catalogue
+	env = dict(os.environ)
+	clang = [os.environ.get("CLANG") or str(llvm / "clang")]
+	link = clang + binding_sdk_flags() + shlex.split(os.environ.get("LDFLAGS", ""))
+	abi = runpy.run_path("tools/libc/binding_abi.py")
+	native = tools["SOURCE"]["native_profile"]()
+	for (host, arch), plan in catalogue_profiles(abi):
 		if (host, arch) != native:
 			# Only the native inventory can be linked on this runner.
 			continue
 		with tempfile.TemporaryDirectory(dir=build, prefix="C bindings ") as folder:
 			work = Path(folder)
 			all_headers = work / "all.xlls"
-			all_headers.write_text("\n".join(requests) + "\n")
+			all_headers.write_text("".join(plan.sources.values()))
+			reviewed = plan.functions
 			doc = json.loads(subprocess.check_output([driver, "inspect", all_headers, *binding_args(), "--json"], env=env))
 			actual = {}
 			for item in doc["declarations"]:
@@ -685,14 +698,14 @@ def native_c_bindings():
 			# Locale data belongs to libc. The public handle exposes no fields.
 			if not any(item["name"] == "%Lconv" and item.get("rhs") == "opaque" for item in doc["declarations"]):
 				sys.exit("native_c_bindings: expected opaque locale conventions")
-			if actual != origins:
+			if actual != plan.origins:
 				# Missing or misplaced functions indicate a provider or alias mismatch.
-				sys.exit(f"native_c_bindings: wrong host declarations {actual.items() ^ origins.items()}")
+				sys.exit(f"native_c_bindings: wrong host declarations {actual.items() ^ plan.origins.items()}")
 			expanded = subprocess.check_output([driver, "expand", all_headers, *binding_args()], env=env, timeout=30).decode()
 			if host == "darwin":
 				# Darwin declares mkdtemp in unistd.h outside the POSIX realpath profile.
 				reviewed["unistd.h"]["mkdtemp"] = reviewed["stdlib.h"].pop("mkdtemp")
-			for physical, first in alias_refs.items():
+			for physical, first in plan.alias_refs.items():
 				# Check both operands independently of Clang's public ABI evidence.
 				for slot in (first, first + 1):
 					if f"@ref{slot} = constant ptr {physical}" not in expanded.splitlines():
@@ -700,8 +713,15 @@ def native_c_bindings():
 				if len(re.findall(rf"^declare .* {physical}\(", expanded, re.M)) != 1:
 					# Neither spelling may generate another declaration or a wrapper.
 					sys.exit(f"native_c_bindings: expected one declaration of {physical}")
-			check_binding_abi(abi, clang, reviewed, expanded)
-			check_integer_constants(abi, clang, constants, expanded)
+			# The catalogue requires the noreturn annotation separately from the C call shape.
+			normalized, matches = re.subn(r"(@_exit\([^()]*\)) noreturn$", r"\1", expanded, flags=re.M)
+			if matches != 1:
+				sys.exit("native_c_bindings: lost _exit noreturn")
+			if "@wide_eof = constant i32 -1" not in expanded.splitlines():
+				# The native wctype.h probe separately checks the host bit pattern.
+				sys.exit("native_c_bindings: changed WEOF sentinel")
+			check_binding_abi(abi, clang, reviewed, normalized)
+			check_integer_constants(abi, clang, plan.constants, expanded)
 			check_socket_layouts(abi, driver, env, clang, work, host)
 			# Pointer order differs despite identical record size and alignment.
 			check_record_layout(abi, driver, env, clang, work, "netdb.h", "Addrinfo", "addrinfo", {
