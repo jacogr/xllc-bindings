@@ -1,0 +1,94 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "records": {
+    "DlHandle": {"header": "dlfcn.h", "opaque": ["darwin", "linux"]},
+    "PthreadAttr": {"header": "pthread.h", "typedef": "pthread_attr_t", "opaque": ["darwin", "linux"]},
+    "Mbstate": {"header": "wchar.h", "typedef": "mbstate_t", "opaque": ["darwin", "linux"]},
+    "Lconv": {"header": "locale.h", "tag": "lconv", "opaque": ["darwin", "linux"]},
+    "SockaddrIn": {
+      "header": "netinet/in.h", "tag": "sockaddr_in",
+      "fields": {
+        "sin_port": ["in_port_t", "i16"],
+        "sin_addr": ["struct in_addr", "i32"]
+      },
+      "platform": {
+        "darwin": {
+          "sin_len": ["unsigned char", "i8"],
+          "sin_family": ["sa_family_t", "i8"],
+          "sin_zero": ["char *", "[8 x i8]"]
+        },
+        "linux": {
+          "sin_family": ["sa_family_t", "i16"],
+          "sin_zero": ["unsigned char *", "[8 x i8]"]
+        }
+      }
+    },
+    "SockaddrIn6": {
+      "header": "netinet/in.h", "tag": "sockaddr_in6",
+      "fields": {
+        "sin6_port": ["in_port_t", "i16"],
+        "sin6_flowinfo": ["uint32_t", "i32"],
+        "sin6_addr": ["struct in6_addr", "[4 x i32]"],
+        "sin6_scope_id": ["uint32_t", "i32"]
+      },
+      "platform": {
+        "darwin": {"sin6_len": ["unsigned char", "i8"], "sin6_family": ["sa_family_t", "i8"]},
+        "linux": {"sin6_family": ["sa_family_t", "i16"]}
+      }
+    },
+    "Addrinfo": {
+      "header": "netdb.h", "tag": "addrinfo",
+      "fields": {
+        "ai_flags": ["int", "i32"],
+        "ai_family": ["int", "i32"],
+        "ai_socktype": ["int", "i32"],
+        "ai_protocol": ["int", "i32"],
+        "ai_addrlen": ["socklen_t", "i32"],
+        "ai_addr": ["struct sockaddr *", "ptr(&const)"],
+        "ai_canonname": ["char *", "ptr(&const i8)"],
+        "ai_next": ["struct addrinfo *", "ptr(%Addrinfo)"]
+      }
+    },
+    "Timespec": {
+      "header": "time.h", "tag": "timespec",
+      "fields": {"tv_sec": ["long", "i64"], "tv_nsec": ["long", "i64"]}
+    },
+    "Tm": {
+      "header": "time.h", "tag": "tm",
+      "fields": {
+        "tm_sec": ["int", "i32"],
+        "tm_min": ["int", "i32"],
+        "tm_hour": ["int", "i32"],
+        "tm_mday": ["int", "i32"],
+        "tm_mon": ["int", "i32"],
+        "tm_year": ["int", "i32"],
+        "tm_wday": ["int", "i32"],
+        "tm_yday": ["int", "i32"],
+        "tm_isdst": ["int", "i32"],
+        "tm_gmtoff": ["long", "i64"]
+      },
+      "platform": {
+        "darwin": {"tm_zone": ["char *", "ptr(&const i8)"]},
+        "linux": {"tm_zone": ["const char *", "ptr(&const i8)"]}
+      }
+    },
+    "Timeval": {
+      "header": "sys/time.h", "tag": "timeval",
+      "fields": {"tv_sec": ["long", "i64"]},
+      "platform": {
+        "darwin": {"tv_usec": ["int", "i32"]},
+        "linux": {"tv_usec": ["long", "i64"]}
+      }
+    },
+    "Itimerval": {
+      "header": "sys/time.h", "tag": "itimerval",
+      "fields": {"it_interval": ["struct timeval", "%Timeval"], "it_value": ["struct timeval", "%Timeval"]}
+    },
+    "SpawnAttr": {"header": "spawn.h", "typedef": "posix_spawnattr_t"},
+    "SpawnFileActions": {"header": "spawn.h", "typedef": "posix_spawn_file_actions_t"},
+    "PthreadRwlock": {"header": "pthread.h", "typedef": "pthread_rwlock_t"},
+    "PthreadRwlockAttr": {"header": "pthread.h", "typedef": "pthread_rwlockattr_t"},
+    "Semaphore": {"header": "semaphore.h", "typedef": "sem_t", "opaque": ["darwin"]}
+  }
+}

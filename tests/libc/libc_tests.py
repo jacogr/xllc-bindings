@@ -127,11 +127,9 @@ def check_integer_constants(abi, clang, constants, expanded):
 			sys.exit(f"native_c_bindings: {key} integer probe failed\n{result.stderr}")
 
 
-def check_record_layout(abi, driver, env, clang, work, header, record, tag, fields):
+def check_record_layout(abi, driver, env, clang, work, header, record, native, fields):
 	"""Compare imported storage and field addresses with the native record definition."""
 	source = [f"&import <{header}> {{ %{record} }}"]
-	# Opaque spawn typedefs have no public members or portable struct tag.
-	native = tag if fields is None else f"struct {tag}"
 	checks = {"size": (f"&sizeof(%{record})", f"sizeof({native})"),
 		"alignment": (f"&alignof(%{record})", f"_Alignof({native})")}
 	if header == "time.h" and record == "Timespec":
@@ -146,15 +144,15 @@ def check_record_layout(abi, driver, env, clang, work, header, record, tag, fiel
 	%field = ptrtoint ptr &addr(%p[]/{field}) to i64
 	&ret sub i64 %field, %base
 }}""")
-		member = f"((struct {tag} *)0)->{field}"
-		checks[f"offset_{field}"] = (None, f"offsetof(struct {tag}, {field})")
+		member = f"(({native} *)0)->{field}"
+		checks[f"offset_{field}"] = (None, f"offsetof({native}, {field})")
 		checks[f"width_{field}"] = (f"&sizeof(%p[]/{field})", f"sizeof({member})")
 		probe.append(f'_Static_assert(_Generic(({member}), {ctype}: 1, default: 0), "{field} type");')
 	for name, (expression, _) in checks.items():
 		# Offset functions above use the actual field address. Size queries need no loads.
 		if expression:
 			source.append(f"define i64 @{name}(ptr(%{record}) %p) {{ &ret {expression} }}")
-	path = work / f"{tag}.xlls"
+	path = work / f"{record}.xlls"
 	path.write_text("\n".join(source) + "\n")
 	if fields is not None:
 		# Layout alone cannot distinguish an integer from a floating field of equal width.
@@ -223,26 +221,21 @@ def check_open_calls(abi, clang, bitcode):
 			sys.exit(f"native_c_bindings: expected {name} arguments {expected}, got {actual}")
 
 
-def check_socket_layouts(abi, driver, env, clang, work, host):
-	"""Measure each address field, including the host-specific family prefix."""
-	darwin = host == "darwin"
-	for record, tag, prefix in (("SockaddrIn", "sockaddr_in", "sin"), ("SockaddrIn6", "sockaddr_in6", "sin6")):
-		fields = {}
-		if darwin:
-			# The macOS length field occupies the first byte.
-			fields[prefix + "_len"] = ("unsigned char", "i8")
-		fields[prefix + "_family"] = ("sa_family_t", "i8" if darwin else "i16")
-		fields[prefix + "_port"] = ("in_port_t", "i16")
-		if prefix == "sin":
-			# The address bytes start at offset zero within the native in_addr.
-			fields["sin_addr"] = ("struct in_addr", "i32")
-			fields["sin_zero"] = ("char *" if darwin else "unsigned char *", "[8 x i8]")
-		else:
-			# The IPv6 array preserves the native alignment and network byte order.
-			fields["sin6_flowinfo"] = ("uint32_t", "i32")
-			fields["sin6_addr"] = ("struct in6_addr", "[4 x i32]")
-			fields["sin6_scope_id"] = ("uint32_t", "i32")
-		check_record_layout(abi, driver, env, clang, work, "netinet/in.h", record, tag, fields)
+def check_layouts(abi, driver, env, clang, work, host, declarations):
+	"""Check public identities without assuming the layout of private storage."""
+	records = json.loads(Path("tests/libc/fixtures/layouts.json").read_text())["records"]
+	opaque = {item["name"] for item in declarations if item.get("rhs") == "opaque"}
+	for record, spec in records.items():
+		if host in spec.get("opaque", []):
+			if "%" + record not in opaque:
+				sys.exit(f"native_c_bindings: expected opaque %{record} on {host}")
+			continue
+		# A private typedef promises size and alignment without exposing member names.
+		native = f"struct {spec['tag']}" if "tag" in spec else spec["typedef"]
+		fields = spec.get("fields")
+		if "platform" in spec:
+			fields = fields | spec["platform"][host]
+		check_record_layout(abi, driver, env, clang, work, spec["header"], record, native, fields)
 
 
 def check_binding_annotations(abi, functions):
@@ -654,18 +647,6 @@ def native_c_bindings():
 				if item["kind"] == "function":
 					source = Path(doc["sources"][item["source"]])
 					actual[selected(source.read_bytes(), item)] = source
-			# Loader handles expose no caller-owned storage.
-			if not any(item["name"] == "%DlHandle" and item.get("rhs") == "opaque" for item in doc["declarations"]):
-				sys.exit("native_c_bindings: expected opaque loader handle")
-			# Attribute storage is private and varies between glibc architectures.
-			if not any(item["name"] == "%PthreadAttr" and item.get("rhs") == "opaque" for item in doc["declarations"]):
-				sys.exit("native_c_bindings: expected opaque thread attributes")
-			# Conversion state has different native storage on Darwin and glibc.
-			if not any(item["name"] == "%Mbstate" and item.get("rhs") == "opaque" for item in doc["declarations"]):
-				sys.exit("native_c_bindings: expected opaque conversion state")
-			# Locale data belongs to libc. The public handle exposes no fields.
-			if not any(item["name"] == "%Lconv" and item.get("rhs") == "opaque" for item in doc["declarations"]):
-				sys.exit("native_c_bindings: expected opaque locale conventions")
 			if actual != plan.origins:
 				# Missing or misplaced functions indicate a provider or alias mismatch.
 				sys.exit(f"native_c_bindings: wrong host declarations {actual.items() ^ plan.origins.items()}")
@@ -690,39 +671,7 @@ def native_c_bindings():
 				sys.exit("native_c_bindings: changed WEOF sentinel")
 			check_binding_abi(abi, clang, reviewed, normalized)
 			check_integer_constants(abi, clang, plan.constants, expanded)
-			check_socket_layouts(abi, driver, env, clang, work, host)
-			# Pointer order differs despite identical record size and alignment.
-			check_record_layout(abi, driver, env, clang, work, "netdb.h", "Addrinfo", "addrinfo", {
-				"ai_flags": ("int", "i32"), "ai_family": ("int", "i32"), "ai_socktype": ("int", "i32"),
-				"ai_protocol": ("int", "i32"), "ai_addrlen": ("socklen_t", "i32"),
-				"ai_addr": ("struct sockaddr *", "ptr(&const)"), "ai_canonname": ("char *", "ptr(&const i8)"),
-				"ai_next": ("struct addrinfo *", "ptr(%Addrinfo)")})
-			check_record_layout(abi, driver, env, clang, work, "time.h", "Timespec", "timespec",
-				{"tv_sec": ("long", "i64"), "tv_nsec": ("long", "i64")})
-			# Darwin declares a mutable zone pointer. Both bindings protect the borrowed name.
-			calendar = dict.fromkeys("tm_sec tm_min tm_hour tm_mday tm_mon tm_year tm_wday tm_yday tm_isdst".split(),
-				("int", "i32"))
-			calendar["tm_gmtoff"] = ("long", "i64")
-			calendar["tm_zone"] = ("char *" if host == "darwin" else "const char *", "ptr(&const i8)")
-			check_record_layout(abi, driver, env, clang, work, "time.h", "Tm", "tm", calendar)
-			# Equal sizes conceal the narrower microsecond field on Darwin.
-			usec = ("int", "i32") if host == "darwin" else ("long", "i64")
-			check_record_layout(abi, driver, env, clang, work, "sys/time.h", "Timeval", "timeval",
-				{"tv_sec": ("long", "i64"), "tv_usec": usec})
-			check_record_layout(abi, driver, env, clang, work, "sys/time.h", "Itimerval", "itimerval",
-				dict.fromkeys(("it_interval", "it_value"), ("struct timeval", "%Timeval")))
-			# Verify opaque storage without depending on libc's private members.
-			for record, typedef in (("SpawnAttr", "posix_spawnattr_t"), ("SpawnFileActions", "posix_spawn_file_actions_t")):
-				check_record_layout(abi, driver, env, clang, work, "spawn.h", record, typedef, None)
-			for record, typedef in (("PthreadRwlock", "pthread_rwlock_t"), ("PthreadRwlockAttr", "pthread_rwlockattr_t")):
-				# Measure the native typedef without accessing its private representation.
-				check_record_layout(abi, driver, env, clang, work, "pthread.h", record, typedef, None)
-			if host == "linux":
-				# Only glibc exposes storage to the caller.
-				check_record_layout(abi, driver, env, clang, work, "semaphore.h", "Semaphore", "sem_t", None)
-			elif not any(item["name"] == "%Semaphore" and item.get("rhs") == "opaque" for item in doc["declarations"]):
-				# Darwin supplies only named handles.
-				sys.exit("native_c_bindings: expected opaque Darwin semaphore")
+			check_layouts(abi, driver, env, clang, work, host, doc["declarations"])
 			functions = {item["name"][1:]: item for item in doc["declarations"] if item["kind"] == "function"}
 			check_heap_contracts(functions, env, link, work)
 			check_binding_annotations(abi, functions)
