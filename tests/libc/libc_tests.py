@@ -14,7 +14,6 @@ import subprocess
 import sys
 import tempfile
 
-from decimal import Decimal, InvalidOperation
 from typing import NamedTuple
 
 
@@ -28,51 +27,6 @@ directory = catalogue["LIBC"]
 def binding_args():
 	"""Pass the complete maintained tree as one directory root."""
 	return ("-I", str(directory))
-
-
-def unique(pairs):
-	"""Reject duplicate keys at every nesting depth before building a dictionary."""
-	obj = dict(pairs)
-	if len(obj) != len(pairs):
-		# A last-value-wins parse could hide an extra field.
-		sys.exit(f"native_json: repeated key in {pairs!r}")
-	return obj
-
-
-def _constant(token):
-	"""Reject Python's nonstandard NaN and infinity extensions."""
-	raise ValueError(f"invalid JSON number {token}")
-
-
-def decode(data):
-	"""Decode UTF-8 once with unique keys and precise decimal comparisons."""
-	text = data.decode("utf-8") if isinstance(data, bytes) else data
-	try:
-		return json.loads(text, object_pairs_hook=unique, parse_float=Decimal, parse_constant=_constant)
-	except InvalidOperation as exc:
-		# Reject a numeric exponent beyond the decoder's representation.
-		raise ValueError("JSON number out of range") from exc
-	except SystemExit as exc:
-		# Legacy callers of unique exit directly. Manifest errors need table context.
-		raise ValueError(str(exc)) from exc
-
-
-def report(result, status):
-	"""Require exactly one document with unique keys and stable primary codes."""
-	if result.returncode != status or result.stderr or result.stdout.count(b"\n") != 1 or not result.stdout.endswith(b"\n"):
-		# Machine output must stay on stdout even for a failed command.
-		sys.exit(f"unexpected JSON command result: {result}")
-	doc = decode(result.stdout)
-	if (doc["success"] is not (status == 0) or not isinstance(doc["diagnostics"], list)
-			or bool(doc["diagnostics"]) != bool(status)):
-		# The process and document must agree on the outcome.
-		sys.exit(f"inconsistent report: {doc}")
-	for error in doc["diagnostics"]:
-		# Validate every primary independently of the expected example code.
-		if not re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z][a-z0-9]*)*", error["code"]) or not isinstance(error["data"], dict):
-			# Missing machine identifiers cannot be recovered from English text.
-			sys.exit(f"invalid diagnostic: {error}")
-	return doc
 
 
 def selected(data, item, key="range"):
@@ -516,6 +470,31 @@ def check_source_types(abi, functions, reviewed, clang):
 			sys.exit(f"native_c_bindings: changed {name} access or mode for {tree['spelling']}")
 
 
+def check_rejections(result, path, expected):
+	"""Match each diagnostic to the offending operand in the consumer fixture."""
+	if result.returncode != 1:
+		sys.exit(f"native_c_bindings: {path} expected exit 1, got {result.returncode}: {result.stderr!r}")
+	source = path.read_bytes()
+	try:
+		errors = json.loads(result.stdout)["diagnostics"]
+		if not errors or len(errors) != len(expected):
+			sys.exit(f"native_c_bindings: {path} expected {expected}, got {errors}")
+		for error, line in zip(errors, expected):
+			code, operand = line.split()
+			# Consumer failures point to the last use, including the second free and fclose.
+			# The unavailable Mach name must fail at the import, before its call.
+			token = operand.encode()
+			start = source.index(token) if code == "missing_import_export" else source.rindex(token)
+			location = error["location"]
+			if (error["code"] != code or Path(location["path"]).resolve() != path.resolve()
+					or location["range"] != [start, start + len(token)]):
+				sys.exit(f"native_c_bindings: {path} expected {line} at byte {start}, got {error}")
+			if operand == "%wrong" and "ptr(%FILE)" not in error["message"]:
+				sys.exit(f"native_c_bindings: wrong stream diagnostic {error}")
+	except (KeyError, TypeError, ValueError) as exc:
+		sys.exit(f"native_c_bindings: {path} invalid diagnostics ({exc}): {result.stdout!r}")
+
+
 def check_consumers(driver, env):
 	"""Check permitted calls and each intentionally rejected operand."""
 	subprocess.run([driver, "check", "tests/libc/native/readonly.xlls", *binding_args()],
@@ -523,19 +502,8 @@ def check_consumers(driver, env):
 	path = Path("tests/libc/native/rejected.xlls")
 	result = subprocess.run([driver, "check", path, *binding_args(), "--json"],
 		env=env, capture_output=True, timeout=30)
-	source = path.read_bytes()
-	actual = []
-	for error in report(result, 1)["diagnostics"]:
-		operand = selected(source, error["location"])
-		actual.append(f"{error['code']} {operand}")
-		# Only the repeated release is invalid. The first call uses the same spelling.
-		if error["code"] == "use_after_move" and error["location"]["range"][0] != source.rindex(operand.encode()):
-			sys.exit(f"native_c_bindings: wrong release {error}")
-		if operand == "%wrong" and "ptr(%FILE)" not in error["message"]:
-			sys.exit(f"native_c_bindings: wrong stream diagnostic {error}")
 	expected = path.with_suffix(".expected").read_text().splitlines()
-	if actual != [line for line in expected if line and not line.startswith("#")]:
-		sys.exit(f"native_c_bindings: wrong rejected calls {actual}")
+	check_rejections(result, path, [line for line in expected if line and not line.startswith("#")])
 
 
 class Catalogue(NamedTuple):
@@ -791,9 +759,7 @@ def native_c_bindings():
 			else:
 				# Reject the unavailable name before lowering or linking.
 				result = subprocess.run([driver, "inspect", ticks, *binding_args(), "--json"], env=env, capture_output=True, timeout=15)
-				error = report(result, 1)["diagnostics"][0]
-				if error["code"] != "missing_import_export" or selected(ticks.read_bytes(), error["location"]) != "@mach_absolute_time":
-					sys.exit(f"native_c_bindings: wrong Mach clock diagnostic {error}")
+				check_rejections(result, ticks, ["missing_import_export @mach_absolute_time"])
 			probe = Path("tests/libc/native/c_bindings.xlls")
 			bitcode = work / "probe.bc"
 			app = work / "probe"
