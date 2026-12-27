@@ -8,6 +8,7 @@
       "reasons": ["opaque callback", "opaque record"]
     },
     "sample": {
+      "reject": ["@wrong_handle", "@wrong_slot"],
       "declaration": "declare i32 @sample(ptr(ptr(&const %FILE)), ptr(&const ptr(%FILE)), ptr(ptr(%DIR)), ptr(&const %DIR))",
       "abi": "i32(ptr, ptr, ptr, ptr)"
     },
@@ -32,7 +33,9 @@
     "special": {"declaration": "declare void @special(ptr)", "abi": "void(ptr)", "reasons": ["opaque callback"]},
     "restricted": {"declaration": "declare void @restricted(ptr)", "abi": "void(ptr)", "reasons": ["opaque callback"]},
     "unsupported": {"declaration": null, "abi": null, "reasons": ["unrepresentable type: struct Object"]},
-    "single": {"declaration": "declare float @single(float, ptr(float))", "abi": "float(float, ptr)"},
-    "twice": {"declaration": "declare double @twice(double, ptr(double))", "abi": "double(double, ptr)"}
+    "single": {"reject": ["@single_result", "@single_element"],
+      "declaration": "declare float @single(float, ptr(float))", "abi": "float(float, ptr)"},
+    "twice": {"reject": ["@twice_result", "@twice_element"],
+      "declaration": "declare double @twice(double, ptr(double))", "abi": "double(double, ptr)"}
   }
 }

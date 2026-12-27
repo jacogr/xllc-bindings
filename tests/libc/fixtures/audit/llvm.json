@@ -10,9 +10,10 @@
       "declare i32 @format(ptr, fp128, ...)": {},
       "declare i32 @format(ptr inreg, ...)": {}
     },
+    "pilot": {"strlen": "i64(ptr)", "strcmp": "i32(ptr, ptr)", "memcpy": "ptr(ptr, ptr, i64)"},
     "floating": {
-      "float": ["declare float @pair(float, float)", "float(float, float)"],
-      "double": ["declare double @pair(double, double)", "double(double, double)"]
+      "float": ["declare float @pair(float, float)", "float(float, float)", "declare float @pair(float, i32)"],
+      "double": ["declare double @pair(double, double)", "double(double, double)", "declare double @pair(double, i64)"]
     },
     "comparisons": {
       "@allocate": [

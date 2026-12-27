@@ -1,0 +1,15 @@
+; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+%FILE = type opaque
+%DIR = type opaque
+
+; Substitute FILE for DIR, then move const between pointer levels.
+declare i32 @wrong_handle(ptr(ptr(&const %FILE)), ptr(&const ptr(%FILE)), ptr(ptr(%DIR)), ptr(&const %FILE))
+declare i32 @wrong_slot(ptr(&const ptr(%FILE)), ptr(&const ptr(%FILE)), ptr(ptr(%DIR)), ptr(&const %DIR))
+
+; A same-width integer changes the result ABI or hides behind an opaque pointer.
+declare i32 @single_result(float, ptr(float))
+declare float @single_element(float, ptr(i32))
+declare i64 @twice_result(double, ptr(double))
+declare double @twice_element(double, ptr(i64))

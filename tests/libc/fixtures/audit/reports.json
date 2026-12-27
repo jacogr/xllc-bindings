@@ -63,6 +63,12 @@
         "ownership": {"parameters": {"1": "&owned"}}
       }
     },
+    "wrong_comparators": [
+      "declare void @qsort(ptr, i64, i64, ptr(i64 (ptr(&const), ptr(&const))))",
+      "declare void @qsort(ptr, i64, i64, ptr(i32 (ptr(&const))))",
+      "declare void @qsort(ptr, i64, i64, ptr(i32 (ptr, ptr(&const))))",
+      "declare void @qsort(ptr, i64, i64, ptr(i32 (ptr(&const i32), ptr(&const))))"
+    ],
     "comparators": {
       "qsort": {"declaration": "declare void @qsort(ptr, i64, i64, ptr(i32 (ptr(&const), ptr(&const))))"},
       "bsearch": {

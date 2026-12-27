@@ -37,29 +37,6 @@ class AuditCase(unittest.TestCase):
 			self.assertEqual(actual, expected, path)
 
 
-def unwrap(node):
-	"""Look through spelling wrappers without erasing any pointer or qualifier."""
-	while node["kind"] in ("ElaboratedType", "ParenType", "TypedefType"):
-		# Clang versions differ in whether an elaborated type surrounds a typedef.
-		node = node["inner"]
-	return node
-
-
-def simple_ir(node):
-	"""Lower only the small integer and pointer subset compared by the original audit."""
-	node = unwrap(node)
-	if node["kind"] == "QualType":
-		# An outer parameter qualifier does not change the LLVM argument type.
-		return simple_ir(node["inner"])
-	if node["kind"] == "PointerType":
-		# These targets use opaque pointers throughout the simple signatures.
-		return "ptr"
-	if node["kind"] == "BuiltinType":
-		# The tested scalar results and arguments are all integers.
-		return "i" + str(node["bits"])
-	raise AssertionError(node)
-
-
 class TargetGuards(unittest.TestCase):
 	"""Keep catalogue omissions and exports scoped to the same target."""
 
@@ -67,19 +44,17 @@ class TargetGuards(unittest.TestCase):
 		"""Retain original byte ranges only for the selected OS and architecture."""
 		source = (FIXTURES / "profiles.xlls").read_bytes()
 		preamble = source.split(b"&cfg", 1)[0]
-		for profile, expected in [(("darwin", "aarch64"), b"; @skip apple"),
-				(("linux", "aarch64"), b"&const ARM = 1"), (("linux", "x86_64"), b"; @skip intel")]:
-			# Include the full active statement and exclude both inactive arms.
-			ranges = AUDIT["SOURCE"]["selected_ranges"](source, "example", profile)
-			self.assertEqual(b"".join(source[a:b] for a, b in ranges).removeprefix(preamble).strip(), expected)
+		for os_name, arch, expected in cases("recovery.json")["profiles"]:
+			with self.subTest(os=os_name, arch=arch):
+				ranges = AUDIT["SOURCE"]["selected_ranges"](source, "example", (os_name, arch))
+				active = b"".join(source[a:b] for a, b in ranges)
+				self.assertEqual(active.removeprefix(preamble).strip(), expected.encode())
 
 	def test_invalid_profile_and_selector(self):
 		"""Reject unknown profiles and values from the wrong selector."""
-		select = AUDIT["SOURCE"]["selected_ranges"]
-		with self.assertRaisesRegex(ValueError, "unsupported libc profile"):
-			list(select(b"", "example", ("darwin", "x86_64")))
-		with self.assertRaisesRegex(ValueError, "invalid include guard"):
-			list(select(b'&cfg(arch = "linux") {}', "example", ("linux", "aarch64")))
+		for os_name, arch, source, error in cases("recovery.json")["invalid"]:
+			with self.assertRaisesRegex(ValueError, error):
+				list(AUDIT["SOURCE"]["selected_ranges"](source.encode(), "example", (os_name, arch)))
 
 
 class TypeRecovery(AuditCase):
@@ -127,62 +102,41 @@ class TypeRecovery(AuditCase):
 			self.assertEqual(tree["cc"], "cdecl")
 			self.assertFalse(tree["variadic"])
 		signatures = AUDIT["signatures"](self.ir)
-		for name in ("strlen", "strcmp", "memcpy"):
-			# Use the physical name from the separate address probe.
-			tree = self.types[name]
-			args = ", ".join(map(simple_ir, tree["parameters"]))
-			self.assertEqual(f'{simple_ir(tree["result"])}({args})', signatures[self.addresses[name]])
+		for name, expected in cases("llvm.json")["pilot"].items():
+			# Check the prediction and independent native declaration against a fixed ABI.
+			_, predicted = AUDIT["candidate"]("@" + name, self.types[name], [])
+			self.assertEqual(predicted, expected)
+			self.assertEqual(signatures[self.addresses[name]], expected)
 
 	def test_recursive(self):
-		"""Keep pointer and pointee const distinct through records, aliases and callbacks."""
-		def chain(node):
-			"""Read qualifier evidence without consulting the complete display spelling."""
-			result = []
-			while "inner" in node:
-				# Only pointer and qualifier nodes occur along these two paths.
-				result.append(node.get("qualifiers", node["kind"]))
-				node = node["inner"]
-			self.assertEqual((node["spelling"], node["bits"]), ("char", 8))
-			return result
-
-		tree = self.trees["example"]
-		self.assertTrue(tree["variadic"])
-		left, right, erased, size, record, callback = tree["parameters"]
-		self.assertEqual(chain(left), ["PointerType", "PointerType", ["const"]])
-		self.assertEqual(chain(right), ["PointerType", ["const"], "PointerType"])
-		self.assertEqual((erased["bits"], erased["inner"]["spelling"]), (64, "void"))
+		"""Check information absent from the draft, including the opaque callback."""
+		left, right, erased, size, record, callback = self.trees["example"]["parameters"]
+		base = AUDIT["qualified_type"]
+		for argument in (left, right):
+			slot, _ = base(argument["inner"])
+			char, _ = base(slot["inner"])
+			self.assertFields(char, {"spelling": "char", "bits": 8})
+		self.assertFields(erased, {"bits": 64, "inner": {"spelling": "void"}})
 		self.assertEqual(size["spelling"], "size_t")
-		self.assertEqual((unwrap(size)["bits"], unwrap(size)["signed"]), (64, False))
-		tag = unwrap(record["inner"])
-		self.assertEqual((tag["kind"], tag["name"]), ("RecordType", "Handle"))
+		self.assertFields(base(size)[0], {"bits": 64, "signed": False})
+		tag, _ = base(record["inner"])
+		self.assertFields(tag, {"kind": "RecordType", "name": "Handle"})
 		self.assertIn("review", tag)
 		self.assertEqual(callback["spelling"], "Callback")
-		proto = unwrap(unwrap(callback)["inner"])
-		self.assertEqual((proto["kind"], proto["cc"], proto["variadic"]), ("FunctionProtoType", "cdecl", True))
-		self.assertEqual(chain(proto["parameters"][0]), chain(right))
-		self.assertEqual((proto["result"]["bits"], proto["result"]["signed"]), (32, True))
+		pointer, _ = base(callback)
+		proto, _ = base(pointer["inner"])
+		self.assertFields(proto, {"kind": "FunctionProtoType", "cc": "cdecl", "variadic": True,
+			"result": {"bits": 32, "signed": True}})
+		slot, readonly = base(proto["parameters"][0]["inner"])
+		self.assertTrue(readonly)
+		self.assertFields(slot, {"kind": "PointerType", "inner": {"spelling": "char", "bits": 8}})
 
 	def test_floating_slots(self):
-		"""Distinguish floating results and fixed arguments from same-width integers."""
-		macros = {"__CHAR_BIT__": "8", "__SIZEOF_FLOAT__": "4", "__SIZEOF_DOUBLE__": "8",
-			"__SIZEOF_LONG_DOUBLE__": "8"}
-		for name, spelling, integer in (("single", "float", "i32"), ("twice", "double", "i64")):
-			# Source recovery and the ABI comparison must agree on the register class.
-			node = self.trees[name]["result"]
-			self.assertEqual(AUDIT["render_type"](node, []), (spelling, spelling))
-			self.assertTrue(AUDIT["source_matches"](node, dict(spelling=spelling)))
-			self.assertFalse(AUDIT["source_matches"](node, dict(spelling=integer)))
-			self.assertEqual(AUDIT["render_type"](node, [], parameter=True), (spelling, spelling))
-			pointer = self.trees[name]["parameters"][1]
-			self.assertEqual(AUDIT["render_type"](pointer, [], parameter=True), (f"ptr({spelling})", "ptr"))
-			wrong = dict(kind="pointer", element=dict(spelling=integer))
-			self.assertFalse(AUDIT["source_matches"](pointer, wrong))
-			fixed, signature = cases("llvm.json")["floating"][spelling]
+		"""Distinguish floating arguments from integers and reject uncertain storage."""
+		for fixed, signature, changed in cases("llvm.json")["floating"].values():
 			self.assertEqual(AUDIT["signatures"](fixed, extended=True), {"@pair": signature})
-			changed = fixed.replace(f", {spelling})", f", {integer})")
 			self.assertNotEqual(AUDIT["abi_declaration"](fixed, "@pair"), AUDIT["abi_declaration"](changed, "@pair"))
-		for spelling, profile in (("long double", macros), ("double", {}), ("float", dict(macros, __SIZEOF_FLOAT__="8"))):
-			# Storage size alone cannot prove a long double ABI or replace missing evidence.
+		for spelling, profile in cases("recovery.json")["unsupported_float"]:
 			node = AUDIT["type_tree"](dict(kind="BuiltinType", type={"qualType": spelling}), profile)
 			self.assertIn("review", node)
 			self.assertEqual(AUDIT["render_type"](node, []), (None, None))
@@ -190,12 +144,9 @@ class TypeRecovery(AuditCase):
 
 	def test_roots(self):
 		"""Ignore unrelated matches, deduplicate equivalent roots and retain gaps explicitly."""
-		name = AUDIT["TYPE_PREFIX"] + "example"
-		root = dict(kind="TypedefDecl", name=name, inner=[dict(kind="TypeOfExprType", inner=[
-			dict(kind="ParenExpr"), dict(kind="FunctionProtoType", cc="cdecl", type={"qualType": "void (void)"},
-				inner=[dict(kind="BuiltinType", type={"qualType": "void"})])])])
-		roots = [dict(kind="FunctionDecl", name=name), root, dict(root, id="another"),
-			dict(kind="TypedefDecl", name=AUDIT["TYPE_PREFIX"] + "partial")]
+		fixture = cases("recovery.json")
+		root = fixture["prototype"]
+		roots = [*fixture["other_roots"], root, dict(root, id="another")]
 		text = "\n".join(map(json.dumps, roots))
 		result = AUDIT["probe_types"](text, ["example", "missing", "partial"], {})
 		self.assertEqual(result["example"]["parameters"], [])
@@ -207,21 +158,16 @@ class TypeRecovery(AuditCase):
 	def test_incomplete(self):
 		"""A display spelling cannot replace missing evidence or a target macro."""
 		recover = AUDIT["type_tree"]
-		for kind in ("BuiltinType", "PointerType", "QualType", "TypedefType", "FunctionProtoType", "UnsupportedType"):
-			# No underlying AST node or target width is provided.
-			self.assertIn("review", recover(dict(kind=kind, type={"qualType": "int"}), {}))
+		for node in cases("recovery.json")["incomplete"]:
+			with self.subTest(node=node):
+				self.assertIn("review", recover(node, {}))
 		char = dict(kind="BuiltinType", type={"qualType": "char"})
 		self.assertFalse(recover(char, {"__CHAR_BIT__": "8", "__CHAR_UNSIGNED__": "1"})["signed"])
 		self.assertTrue(recover(char, {"__CHAR_BIT__": "8"})["signed"])
 
-		self.assertIn("review", recover(dict(kind="PointerType", type=None, inner=None), {}))
-
 	def test_review(self):
 		"""Retain the nested evidence when a convention or qualifier needs review."""
-		char = dict(kind="BuiltinType", type={"qualType": "char"})
-		qualified = dict(kind="QualType", qualifiers="volatile", type={"qualType": "volatile char"}, inner=[char])
-		proto = dict(kind="FunctionProtoType", type={"qualType": "void (volatile char)"},
-			inner=[dict(kind="BuiltinType", type={"qualType": "void"}), qualified])
+		proto = cases("recovery.json")["missing_convention"]
 		tree = AUDIT["type_tree"](proto, {"__CHAR_BIT__": "8"})
 		self.assertIn("review", tree)
 		param = tree["parameters"][0]
@@ -232,7 +178,7 @@ class TypeRecovery(AuditCase):
 	def test_handles(self):
 		"""Retain slot const and public handle identities without adopting private layouts."""
 		rows = {}
-		for name in ("sample", "typed"):
+		for name in ("sample", "typed", "single", "twice"):
 			draft, _ = AUDIT["candidate"]("@" + name, self.trees[name], [])
 			rows[name] = dict(declaration=draft, category="missing")
 		definitions = AUDIT["opaque_declarations"](rows)
@@ -243,9 +189,15 @@ class TypeRecovery(AuditCase):
 		items = {item["name"]: item for item in doc["declarations"]}
 		for name in rows:
 			self.assertTrue(AUDIT["prototype_matches"](self.trees[name], items["@" + name]))
-		item = items["@sample"]
-		item["parameters"][3]["type"]["element"]["name"] = "%FILE"
-		self.assertFalse(AUDIT["prototype_matches"](self.trees["sample"], item))
+
+	def test_wrong_contracts(self):
+		"""Reject independently authored declarations even when pointer ABIs agree."""
+		doc = json.loads(subprocess.check_output([AUDIT["XLLC"], "inspect", FIXTURES / "wrong.xlls", "--json"]))
+		items = {item["name"]: item for item in doc["declarations"]}
+		for name, expected in self.expected.items():
+			for wrong in expected.get("reject", []):
+				with self.subTest(declaration=wrong):
+					self.assertFalse(AUDIT["prototype_matches"](self.trees[name], items[wrong]))
 
 	def test_assembly(self):
 		"""Verify a wrong pointer depth and a wrong return against real independent objects."""
@@ -321,18 +273,19 @@ class CallbackSuggestions(AuditCase):
 			self.assertEqual(row["evidence"]["clang_abi"]["arguments"][-1], "ptr")
 		self.assertIn("result may alias protected input", rows["bsearch"]["reasons"])
 		self.assertEqual(report["verification"]["verified_missing"], 1)
-		self.assertIn("@qsort(", AUDIT["review_text"](report))
-		self.assertNotIn("@bsearch(", AUDIT["review_text"](report))
+		draft = AUDIT["review_text"](report)
+		self.assertIn("@qsort(", draft)
+		self.assertNotIn("@bsearch(", draft)
 
-		row = rows["qsort"]
-		draft = row["declaration"]
-		compare = "ptr(i32 (ptr(&const), ptr(&const)))"
-		for wrong in ("i64 (ptr(&const), ptr(&const))", "i32 (ptr(&const))",
-				"i32 (ptr, ptr(&const))", "i32 (ptr(&const i32), ptr(&const))"):
+		native = (work / "probe.ll").read_text()
+		qsort = rows["qsort"]
+		for wrong in cases("reports.json")["wrong_comparators"]:
 			# Corrupt only the source signature. The outer call still has its original ABI.
 			with self.subTest(wrong=wrong):
-				row.update(category="missing", declaration=draft.replace(compare, f"ptr({wrong})"), reasons=[])
-				AUDIT["verify_suggestions"](report, CLANG, (work / "probe.ll").read_text())
+				row = dict(type=qsort["type"], clang_symbol=qsort["clang_symbol"],
+					category="missing", declaration=wrong, reasons=[])
+				rows["qsort"] = row
+				AUDIT["verify_suggestions"](report, CLANG, native)
 				self.assertEqual(row["evidence"]["status"], "matched")
 				self.assertEqual(row["verification"], "source mismatch")
 				self.assertEqual(row["category"], "review")
