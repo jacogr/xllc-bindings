@@ -175,6 +175,21 @@ class TypeRecovery(AuditCase):
 		self.assertEqual(param["qualifiers"], ["volatile"])
 		self.assertEqual(param["inner"]["bits"], 8)
 
+	def test_pointer_attributes(self):
+		"""Accept one proven nullability wrapper without losing pointee qualifiers."""
+		macros = {"__CHAR_BIT__": "8", "__SIZEOF_POINTER__": "8"}
+		pointer = cases("recovery.json")["nullable"]
+		inspect = {"kind": "pointer", "readonly": True, "element": {"spelling": "i8"}}
+		def matches(node):
+			return AUDIT["source_matches"](AUDIT["type_tree"](node, macros), inspect)
+
+		self.assertTrue(matches(pointer))
+		for spelling in ("char * _Nullable", "const char * _Unknown", "const char * _Nonnull _Nullable"):
+			self.assertFalse(matches(dict(pointer, type={"qualType": spelling})))
+		self.assertFalse(matches(dict(pointer, inner=pointer["inner"] * 2)))
+		pointer["inner"][0]["inner"][0]["qualifiers"] = "const volatile"
+		self.assertFalse(matches(pointer))
+
 	def test_handles(self):
 		"""Retain slot const and public handle identities without adopting private layouts."""
 		rows = {}
