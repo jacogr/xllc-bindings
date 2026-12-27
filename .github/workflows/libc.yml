@@ -14,6 +14,7 @@ on:
       - 'examples/libc/**'
       - 'bindings/*.h.xlls'
       - 'bindings/**/*.h.xlls'
+      - '!**/*.md'
   push:
     branches: [master]
     paths:
@@ -25,6 +26,7 @@ on:
       - 'examples/libc/**'
       - 'bindings/*.h.xlls'
       - 'bindings/**/*.h.xlls'
+      - '!**/*.md'
   workflow_dispatch:
     inputs:
       version:
