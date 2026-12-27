@@ -71,8 +71,6 @@ class RoutineProbes(unittest.TestCase):
 		libc_tests.check_integer_constants(ABI, CLANG, {key: plan.constants[key]}, expanded)
 
 		# Link the generated address reference without invoking the scheduler.
-		with source.open("a") as out:
-			out.write("define i32 @main() { ret i32 0 }\n")
 		obj = source.with_suffix(".o")
 		app = source.with_suffix("")
 		subprocess.run([libc_tests.driver, "build", source, *libc_tests.binding_args(), "--emit=obj", "-o", obj],
@@ -80,7 +78,7 @@ class RoutineProbes(unittest.TestCase):
 		# Inspect the object before the linker versions or resolves the reference.
 		self.assertIn(ABI["linker_name"]("@sched_yield"), ABI["undefined_symbols"](obj))
 		flags = libc_tests.binding_sdk_flags() + shlex.split(os.environ.get("LDFLAGS", ""))
-		subprocess.run([*CLANG, *flags, obj, "-o", app], check=True, timeout=30)
+		subprocess.run([*CLANG, *flags, "tests/libc/fixtures/link.c", obj, "-o", app], check=True, timeout=30)
 
 	def test_incompatible(self):
 		"""A linkable symbol with a different result width must fail the Clang comparison."""
