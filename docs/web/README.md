@@ -58,14 +58,28 @@ callback functions below that your app defines. Make host calls from
 
 ## Binding inventory
 
-Pass the directory `-I vendor/web/bindings`. Each import key is the
-module path relative to that directory, without `.xlls`. For example,
-`web/typed/dom` corresponds to `bindings/web/typed/dom.xlls`.
+For a web-only application, pass `-I web=bindings/web` from the repository
+root. The name before the colon selects that directory. For example,
+`<web:dom>` loads `bindings/web/dom.xlls`.
+
+```llvm
+&import <web:dom> { @query_selector, @set_text }
+&import <web:handles> { @release }
+&import <web:typed/dom> { @web.set_text }
+```
+
+The example and the rest of this guide use the common root `-I bindings`
+(or `-I vendor/web/bindings` in the external application above). The same
+modules are available through that root with a slash after `web`.
 
 ```llvm
 &import <web/dom> { @query_selector, @set_text }
 &import <web/handles> { @release }
+&import <web/typed/dom> { @web.set_text }
 ```
+
+Both forms load the same typed helpers and handle operations. The
+generated modules resolve their dependencies relative to their own files.
 
 The links give the raw XLLC declarations. These functions use the Wasm
 `env` import module.

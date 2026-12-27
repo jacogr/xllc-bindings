@@ -62,7 +62,7 @@ function suffixFor(family) {
 }
 
 function base() {
-	const lines = [...header(), "&import <web/handles> { @release }", "",
+	const lines = [...header(), '&import "handles.xlls" { @release }', "",
 		"%WebString = &struct { data: ptr, len: i64 }",
 		"%WebResult = &struct { id: i32, token: i32, status: i32 }"];
 	for (const family of Object.keys(families)) {
@@ -132,8 +132,8 @@ export function typedProviders(groups, outputs) {
 			assert(signature, "Missing handle policy for " + name);
 			return wrapper(name, raw, signature, used, ownedOrZero);
 		});
-		const lines = [...header(), "&import <web/" + key + "> as raw"];
-		if (used.size) lines.push("&import <web/typed> { " + [...used].sort().join(", ") + " }");
+		const lines = [...header(), `&import "../${key}.xlls" as raw`];
+		if (used.size) lines.push(`&import "../typed.xlls" { ${[...used].sort().join(", ")} }`);
 		outputs.set("bindings/web/typed/" + key + ".xlls", lines.join("\n") + "\n\n" + methods.join("\n\n") + "\n");
 	}
 }
