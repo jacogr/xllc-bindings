@@ -209,7 +209,7 @@ def main():
 				if path not in expected:
 					raise ValueError(f"unexpected module {path}")
 				if not path.is_file() or path.read_bytes() != expected[path]:
-					raise ValueError(f"{path} missing or stale, run make generate")
+					raise ValueError(f"{path} missing or stale, run make -f tools/llvm/Makefile generate")
 			return
 		output = ROOT / "build/llvm/signatures.tsv"
 		output.parent.mkdir(parents=True, exist_ok=True)

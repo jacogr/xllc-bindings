@@ -1,7 +1,8 @@
 # Copyright (c) 2026 xllc contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Install one verified xllc nightly in build/web/nightly for downstream tests."""
+"""Install one verified xllc nightly in build/nightly for downstream tests."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -18,16 +19,23 @@ def download(asset):
     return subprocess.check_output(["curl", "-fsSL", "--retry", "4", "--retry-all-errors", url])
 
 
-def install():
+def resolve(version):
+    """Resolve the rolling pointer once or validate a versioned release."""
+    if not version or version == "nightly":
+        version = download(f"nightly/version.txt?t={time.time_ns()}").decode("ascii").strip()
+    else:
+        version = version.removeprefix("nightly-")
+    if not re.fullmatch(r"0\.0\.[0-9]{6}\.[0-9]{4}-[0-9a-f]{7}", version):
+        raise SystemExit(f"Unexpected nightly version {version!r}")
+    return version
+
+
+def install(version):
+    """Publish the binary only after archive, manifest and version checks."""
     host = platform.system().lower() + "-" + platform.machine().replace("aarch64", "arm64")
     if host not in ("linux-x86_64", "linux-arm64", "darwin-arm64"):
         raise SystemExit(f"No xllc nightly for {host}")
 
-    # Avoid a cached redirect to the previous asset when the rolling pointer moves.
-    # Resolve it once and use the versioned release for both downloads.
-    version = download(f"nightly/version.txt?t={time.time_ns()}").decode("ascii").strip()
-    if not re.fullmatch(r"0\.0\.[0-9]{6}\.[0-9]{4}-[0-9a-f]{7}", version):
-        raise SystemExit(f"Unexpected nightly version {version!r}")
     name = f"xllc-{version}-{host}"
     archive = name + ".tar.gz"
     print(f"Downloading {archive}", flush=True)
@@ -37,7 +45,7 @@ def install():
     if download(release + ".sha256") != f"{digest}  {archive}\n".encode():
         raise SystemExit(f"Checksum mismatch for {archive}")
 
-    output = Path("build/web/nightly")
+    output = Path("build/nightly")
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as directory:
         path = Path(directory) / archive
@@ -58,4 +66,12 @@ def install():
 
 
 if __name__ == "__main__":
-    install()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", help="nightly version or tag (default: latest)")
+    parser.add_argument("--resolve-only", action="store_true", help="print the selected version without installing")
+    args = parser.parse_args()
+    version = resolve(args.version)
+    if args.resolve_only:
+        print(version)
+    else:
+        install(version)

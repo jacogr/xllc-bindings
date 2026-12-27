@@ -1,0 +1,68 @@
+# Copyright (c) 2026 xllc contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: web bindings
+
+on:
+  pull_request:
+    paths:
+      - 'Makefile'
+      - 'tools/nightly.py'
+      - '.github/workflows/web.yml'
+      - 'tools/web/**'
+      - 'tests/web/**'
+      - 'examples/web/**'
+      - 'bindings/web/**'
+      - 'runtime/**'
+      - '!**/*.md'
+  push:
+    branches: [master]
+    paths:
+      - 'Makefile'
+      - 'tools/nightly.py'
+      - '.github/workflows/web.yml'
+      - 'tools/web/**'
+      - 'tests/web/**'
+      - 'examples/web/**'
+      - 'bindings/web/**'
+      - 'runtime/**'
+      - '!**/*.md'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: XLLC nightly version or tag (empty for latest)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  NIGHTLY: ${{ inputs.version }}
+
+jobs:
+  web:
+    runs-on: ubuntu-26.04
+    env:
+      LLVM_BIN: /usr/lib/llvm-21/bin
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install verified nightly
+        run: |
+          python3 tools/nightly.py --version "$NIGHTLY"
+          echo "XLLC=$PWD/build/nightly/xllc" >> "$GITHUB_ENV"
+      - name: Prepare Web IDL and browser dependencies
+        run: |
+          if ! test -x "$LLVM_BIN/wasm-ld"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends lld-21
+          fi
+          echo "$LLVM_BIN" >> "$GITHUB_PATH"
+          "$LLVM_BIN/clang" --version
+          "$LLVM_BIN/wasm-ld" --version
+          google-chrome --version
+          node --version
+          make -f tools/web/Makefile idl-setup browser-setup
+      - run: make test-web

@@ -1,56 +1,66 @@
 # Copyright (c) 2026 xllc contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-name: LLVM bindings
+name: llvm bindings
 
 on:
   pull_request:
+    paths:
+      - 'Makefile'
+      - 'tools/nightly.py'
+      - '.github/workflows/llvm.yml'
+      - 'tools/llvm/**'
+      - 'tests/llvm/**'
+      - 'examples/llvm/**'
+      - 'bindings/llvm/**'
+      - '!**/*.md'
   push:
     branches: [master]
+    paths:
+      - 'Makefile'
+      - 'tools/nightly.py'
+      - '.github/workflows/llvm.yml'
+      - 'tools/llvm/**'
+      - 'tests/llvm/**'
+      - 'examples/llvm/**'
+      - 'bindings/llvm/**'
+      - '!**/*.md'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: XLLC nightly version or tag (empty for latest)
+        required: false
+        type: string
 
 permissions:
   contents: read
 
+env:
+  NIGHTLY: ${{ inputs.version }}
+
 jobs:
   llvm:
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-26
-            platform: darwin-arm64
-            bin: /opt/homebrew/opt/llvm@22/bin
-            sha256: 37e2156ddb80fa78ed1e5d00ba1d21ec78b8d60c9638d6e990aac52917cb056b
-          - runner: ubuntu-26.04
-            platform: linux-x86_64
-            bin: /usr/lib/llvm-21/bin
-            sha256: e94f41f1b7101d8ffc45e7ac891c6ed5b05132b3d8be634618542d8bcfe23155
+    runs-on: ubuntu-26.04
     env:
-      LLVM_BIN: ${{ matrix.bin }}
-      VERSION: 0.0.261226.2301-a95ee16
-      PLATFORM: ${{ matrix.platform }}
-      SHA256: ${{ matrix.sha256 }}
+      LLVM_BIN: /usr/lib/llvm-21/bin
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Verify generated modules with LLVM 22.1.8
-        if: runner.os == 'macOS'
+      - name: Install verified nightly
         run: |
-          brew install llvm@22
-          make verify test-generator LLVM_CONFIG="$LLVM_BIN/llvm-config"
-      - name: Verify the pinned XLLC nightly
-        run: |
-          mkdir -p build/llvm/nightly
-          cd build/llvm/nightly
-          package="xllc-$VERSION-$PLATFORM"
-          curl -fsSL --retry 4 -o xllc.tar.gz "https://github.com/jacogr/xllc/releases/download/nightly-$VERSION/$package.tar.gz"
-          echo "$SHA256  xllc.tar.gz" | shasum -a 256 -c -
-          tar -xzf xllc.tar.gz "$package/bin/xllc"
-          test "$("./$package/bin/xllc" --version)" = "xllc $VERSION"
-          echo "XLLC=$PWD/$package/bin/xllc" >> "$GITHUB_ENV"
-      - name: Test committed modules
+          python3 tools/nightly.py --version "$NIGHTLY"
+          echo "XLLC=$PWD/build/nightly/xllc" >> "$GITHUB_ENV"
+      - name: Verify the committed modules with Clang 21
         run: |
           "$LLVM_BIN/clang" --version
-          make test
+          make test-llvm
+      - name: Regenerate with the pinned LLVM 22.1.8 shared library
+        env:
+          PACKAGE: libllvm22_22.1.8~++20260714015917+ca7933e47d3a-1~exp1~20260714135927.17_amd64.deb
+          SHA256: ceaedc16641e01e3622f99f329a86c0bfdc33b25d6ef816e4036451a0ff8588b
+        run: |
+          curl -fsSL --retry 4 -o build/llvm/libllvm.deb "https://apt.llvm.org/resolute/pool/main/l/llvm-toolchain-22/$PACKAGE"
+          echo "$SHA256  build/llvm/libllvm.deb" | sha256sum -c -
+          dpkg-deb -x build/llvm/libllvm.deb build/llvm/pin
+          make -f tools/llvm/Makefile verify test-generator LIBLLVM="$PWD/build/llvm/pin/usr/lib/x86_64-linux-gnu/libLLVM.so.22.1"

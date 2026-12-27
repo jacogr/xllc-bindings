@@ -17,3 +17,9 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   `; SPDX-License-Identifier: MIT OR Apache-2.0`, in that order.
 - Start other checked-in files with the same notices in their own comment syntax.
 - Keep a shebang on the first line when present. Preserve the archived license texts verbatim.
+
+## Family checks
+
+- Use `python3 tools/nightly.py --version VERSION` for a reproducible verified compiler. Export `XLLC="$PWD/build/nightly/xllc"` and set `LLVM_BIN` as described in the [root guide](README.md).
+- Follow the provenance and prerequisites in the [libc guide](docs/libc/README.md) for `make test-libc`, the [LLVM guide](docs/llvm/README.md) for `make test-llvm` and the [web guide](docs/web/README.md) for `make test-web`.
+- Run maintenance targets through `make -f tools/<family>/Makefile` from the root. Keep family artifacts under `build/<family>/` and libc audit steps serial. Check shared changes with all three families.
