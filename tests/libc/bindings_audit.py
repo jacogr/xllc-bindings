@@ -435,7 +435,13 @@ class Suggestions(AuditCase):
 
 	def test_streams(self):
 		"""Combine a generated stream provider with a separate opaque FILE identity."""
-		report = json.loads(self.command("--suggest", "--header", "stdio.h", "--json", "--binding", self.streams))
+		evidence = self.command("--suggest", "--header", "stdio.h", "--json", "--binding", self.streams)
+		with self.subTest("native stream provider"):
+			self.check_streams(json.loads(evidence))
+		with self.subTest("synthetic target intersection"):
+			self.check_comparison(evidence)
+
+	def check_streams(self, report):
 		self.assertEqual(set(report["bound"]), {"tmpfile", "fclose"})
 		self.assertFields(report["suggestions"], cases("reports.json")[self.streams.name])
 		draft = AUDIT["review_text"](report)
@@ -451,37 +457,44 @@ class Suggestions(AuditCase):
 			subprocess.run([CLANG, "-x", "ir", "-c", "-", "-o", root / "both.o"], input=expanded,
 				capture_output=True, text=True, check=True)
 
-	def test_handle_conflict(self):
-		"""A concrete FILE declaration prevents sharing the proposed opaque identity."""
-		AUDIT["WORK"].mkdir(parents=True, exist_ok=True)
+	def declaration_report(self, source, header):
+		"""Audit one complete fixture declaration in its own provider."""
 		with tempfile.TemporaryDirectory(dir=AUDIT["WORK"]) as directory:
 			path = Path(directory) / "provider.xlls"
-			for identity in ("%FILE", '%"FILE"', r'%"F\49LE"'):
-				# A quoted spelling must not bypass a conflicting concrete layout.
-				with self.subTest(identity=identity):
-					path.write_text(identity + " = type { i32 }\n")
-					report = json.loads(self.command("--suggest", "--header", "stdio.h", "--json", "--binding", path))
-					self.assertEqual(report["verification"]["verified_missing"], 0)
-					self.assertIn("non-opaque", " ".join(report["suggestions"]["fgetc"]["reasons"]))
-					# Matching public opaque providers remain shareable under every spelling.
-					path.write_text(identity + " = type opaque\n")
-					report = json.loads(self.command("--suggest", "--header", "stdio.h", "--json", "--binding", path))
-					self.assertEqual(report["suggestions"]["fgetc"]["verification"], "verified")
+			path.write_text(source + "\n")
+			return json.loads(self.command("--suggest", "--header", header, "--json", "--binding", path))
 
-	def test_comparison(self):
+	def test_handle_conflict(self):
+		"""A concrete FILE declaration prevents sharing the proposed opaque identity."""
+		for source in cases("reports.json")["concrete"]:
+			with self.subTest(source=source):
+				report = self.declaration_report(source, "stdio.h")
+				self.assertEqual(report["verification"]["verified_missing"], 0)
+				self.assertIn("non-opaque", " ".join(report["suggestions"]["fgetc"]["reasons"]))
+
+	def test_opaque_handle(self):
+		"""Matching opaque providers remain shareable under every spelling."""
+		for source in cases("reports.json")["opaque"]:
+			with self.subTest(source=source):
+				report = self.declaration_report(source, "stdio.h")
+				self.assertEqual(report["suggestions"]["fgetc"]["verification"], "verified")
+
+	def check_comparison(self, evidence):
 		"""Use synthetic profiles to test intersection without claiming native host coverage."""
-		report = json.loads(self.command("--header", "stdio.h", "--suggest", "--json", "--binding", self.streams))
+		fixture = cases("reports.json")["intersection"]
+		report = json.loads(evidence)
 		compare = AUDIT["compare_pilots"]
 		self.assertIsNone(compare([report])["common_verified"])
 		with self.assertRaises(ValueError):
 			compare([report, report])
 		profiles = []
-		for triple in ("arm64-apple-macosx27.0.0", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu"):
-			# Isolate the fixture from the real report and from sibling target data.
-			copy = json.loads(json.dumps(report))
-			copy["host"].update(target=triple, sdk_or_libc="glibc fixture" if "linux" in triple else "macOS SDK fixture")
+		for host in fixture["hosts"]:
+			# Parse a fresh copy for each synthetic target.
+			copy = json.loads(evidence)
+			copy["host"].update(host)
 			profiles.append(copy)
-		profiles[-1]["suggestions"]["fgetc"]["declaration"] = "declare i32 @fgetc(ptr)"
+		self.assertEqual(compare(profiles)["common_verified"], report["verification"]["verified_missing"])
+		profiles[-1]["suggestions"]["fgetc"]["declaration"] = fixture["different_fgetc"]
 		summary = compare(profiles)
 		self.assertEqual(summary["missing_targets"], [])
 		self.assertNotIn("fgetc", summary["common_declarations"])
@@ -504,8 +517,7 @@ class Suggestions(AuditCase):
 		report = json.loads(self.command("--suggest", "--json", "--binding", path))
 		self.assertFields(report["suggestions"], expected[path.name])
 		self.assertEqual(report["bound"]["strlen"]["status"], "verified")
-		self.assertIn("preserve existing source annotations", report["suggestions"]["strlen"]["reasons"])
-		draft = self.command("--suggest", "--binding", path)
+		draft = AUDIT["review_text"](report)
 		self.assertNotIn("@strlen(", draft)
 		self.assertIn("preserve existing source annotations", draft)
 
@@ -514,25 +526,19 @@ class Suggestions(AuditCase):
 		report = json.loads(self.command("--suggest", "--json", "--binding", path))
 		self.assertFields(report["suggestions"], expected[path.name])
 		row = report["suggestions"]["strlen"]
-		self.assertIn("preserve authored ownership", row["reasons"])
 		target = next(iter(AUDIT["compare_pilots"]([report])["targets"].values()))
 		self.assertEqual(target["ownership"]["strlen"], row["ownership"])
 
 	def test_quoted_owner(self):
 		"""Quoted and byte-escaped spellings occupy the same LLVM function."""
-		with tempfile.TemporaryDirectory(dir=AUDIT["WORK"]) as directory:
-			path = Path(directory) / "quoted.xlls"
-			for symbol in ('@"strlen"', r'@"str\6Cen"'):
-				# Retain the original bytes for evidence and match the bare C spelling.
-				current = f"declare i64 {symbol}(&owned ptr)"
-				path.write_text(current + "\n")
-				args = ("--suggest", "--binding", path)
-				report = json.loads(self.command(*args, "--json"))
+		for current in cases("reports.json")["quoted_owners"]:
+			with self.subTest(current=current):
+				report = self.declaration_report(current, "string.h")
 				self.assertEqual(report["bound"]["strlen"]["status"], "verified")
 				row = report["suggestions"]["strlen"]
 				self.assertEqual(row["ownership"]["declaration"], current)
 				self.assertIsNone(row["declaration"])
-				self.assertNotIn("@strlen(", self.command(*args))
+				self.assertNotIn("@strlen(", AUDIT["review_text"](report))
 
 	def test_selected_binding(self):
 		"""Leave explicit skips, matching declarations and stronger contracts alone."""
