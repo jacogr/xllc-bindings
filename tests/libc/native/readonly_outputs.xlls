@@ -3,7 +3,7 @@
 
 &import <stdio.h> { %FILE, @fread }
 &import <stdlib.h> { @realpath }
-&import <string.h> { @memcpy }
+&import <string.h> { @memcpy, @memset, @memchr, @memmove }
 &import <unistd.h> { @read }
 
 ; Copying may borrow the source but must write to the destination.
@@ -27,5 +27,18 @@ define void @resolve(ptr(&const i8) %path, ptr(&const i8) %path_dst) {
 ; A descriptor read also needs a writable destination.
 define void @read_descriptor(ptr(&const) %fd_dst) {
 	@read(0, %fd_dst, 1)
+	&ret
+}
+
+; A search result aliases protected input even though the C result is void *.
+define void @match(ptr(&const) %src) {
+	%hit = @memchr(%src, 0, 1)
+	@memset(%hit, 1, 1)
+	&ret
+}
+
+; Overlap is permitted, but the destination still needs write access.
+define void @move(ptr(&const) %move_dst, ptr(&const) %src) {
+	@memmove(%move_dst, %src, 1)
 	&ret
 }
