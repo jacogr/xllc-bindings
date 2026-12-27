@@ -1,0 +1,31 @@
+; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+&import <dirent.h> { @opendir, @closedir }
+&import <stdio.h> { %FILE, @fopen, @fclose, @fwrite, @fread }
+&import <stdlib.h> { @realpath }
+&import <string.h> { @memcpy, @strcmp, @strlen }
+&import <unistd.h> { @write, @read }
+
+; Compile only. Exercise protected string and buffer arguments independently
+; of the writable destination and the mutable stream.
+define void @inputs(ptr(&const i8) %path, ptr(&const i8) %mode, ptr(&const) %src, ptr %dst, ptr(%FILE) %stream) {
+	@strlen(%path)
+	@strcmp(%path, %mode)
+	; Protected inputs can still acquire a directory stream.
+	&if %dir = @opendir(%path) { @closedir(%dir) }
+	@realpath(%path, %dst)
+	; A successful stream acquisition must be discharged.
+	&if %file = @fopen(%path, %mode) { @fclose(%file) }
+	@memcpy(%dst, %src, 1)
+	@fwrite(%src, 1, 1, %stream)
+	; A protected byte view also satisfies the opaque source contract directly.
+	@memcpy(%dst, %path, 1)
+	@fwrite(%path, 1, 1, %stream)
+	@fread(%dst, 1, 1, %stream)
+	; Descriptor writes accept either source form. Reads need writable storage.
+	@write(1, %src, 1)
+	@write(1, %path, 1)
+	@read(0, %dst, 1)
+	&ret
+}
