@@ -63,6 +63,28 @@ Only proposals that pass the source, ABI and object checks below appear as decla
 
 The audit now accepts an empty dictionary through its internal `probe(clang, types=evidence)` call. It fills that dictionary by public name and saves the batch in `build/libc/bindings-audit/types.c`. The default command skips this step and keeps its existing JSON output. Run `python3 -B tests/libc/bindings_audit.py` to check recovery and compare sample signatures with Clang IR. Set `CLANG` to select another compiler.
 
+For a new recovery example, add its prototype to
+[types.c](../../tests/libc/fixtures/audit/types.c) and its public name to
+[types.json](../../tests/libc/fixtures/audit/types.json). Write the expected
+XLLC declaration and lowered ABI independently. Use `null` for both when
+no draft is possible. List required review reasons for partial or rejected
+types. Omitting `reasons` requires a clean draft. Run
+`python3 -B tests/libc/bindings_audit.py TypeRecovery.test_candidates`.
+
+For LLVM parser cases, [llvm.json](../../tests/libc/fixtures/audit/llvm.json)
+maps each variadic input to the expected extended signature map. Use an
+empty object for malformed inputs. Comparison rows group the native IR,
+expanded IR and expected status by symbol. Run
+`python3 -B tests/libc/bindings_audit.py TypeRecovery.test_variadic_signatures TypeRecovery.test_abi`.
+
+For a CLI mismatch, add a standalone binding next to
+[the width example](../../tests/libc/fixtures/audit/width.string.h.xlls)
+and list its filename, header and expected bound fields in
+[mismatch.json](../../tests/libc/fixtures/audit/mismatch.json).
+`Suggestions.test_mismatch` requires exit 1 and compares the selected fields.
+The [suggestion examples](../../tests/libc/fixtures/audit/reports.json)
+also check selected fields. Ownership parameter maps must match exactly.
+
 Reuse the audit's reviewed surface and exact target settings. Generate temporary C probes under `build/libc/` with a common prefix, for example `typedef __typeof__(strtol) Probe_strtol;`. Request filtered JSON AST output from Clang. Handle multiple top-level JSON objects and repeated SDK declarations. Walk function prototype, pointer, qualifier, typedef, builtin and record nodes recursively. Preserve both the authored typedef and its underlying type where available. Mark incomplete or unfamiliar forms for review.
 
 | C spelling | Proposed XLLC | Constraint |
@@ -114,7 +136,7 @@ Both comparators take two opaque read-only pointers. The audit compares Clang's 
 
 The supported callback slots are ordinary pointers and 32-bit or 64-bit integers. A callback can also return `void`. A pointer result needs an explicit element or access annotation. A bare `ptr` would consume the parameter group as its own annotation, so the audit keeps that callback opaque. Variadic callbacks, unfamiliar conventions, narrow integer extensions and unsupported qualifiers keep an opaque address and a review note. Even when both checks pass, `bsearch` stays under review because its writable result can alias protected input. Review the element layout and relocation requirements before adopting a `qsort` declaration.
 
-Run `python3 -B tests/libc/bindings_audit.py CallbackSuggestions` for the focused examples.
+Run `python3 -B tests/libc/bindings_audit.py CallbackSuggestions TypeRecovery.test_candidates TypeRecovery.test_handles` for the focused examples.
 
 ### Pilot review on Darwin arm64
 

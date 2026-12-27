@@ -1,0 +1,53 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "cases": {
+    "string.h.xlls": {
+      "memmove": {"category": "unchanged"},
+      "memset": {"category": "skipped"},
+      "memcmp": {"declaration": "declare i32 @memcmp(ptr(&const), ptr(&const), i64)"},
+      "strlen": {
+        "current": "declare i64 @strlen(ptr)",
+        "category": "annotation",
+        "verification": "verified",
+        "declaration": "declare i64 @strlen(ptr(&const i8))"
+      },
+      "strchr": {"verification": "unverified", "category": "review"},
+      "memcpy": {"declaration": "declare ptr @memcpy(ptr, ptr(&const), i64)"}
+    },
+    "stdio.h.xlls": {
+      "tmpfile": {"category": "unchanged"},
+      "fclose": {"current": "declare i32 @fclose(ptr(%FILE))"},
+      "fgetc": {"verification": "verified"}
+    },
+    "selected.xlls": {
+      "memmove": {"category": "skipped", "declaration": null},
+      "strlen": {"category": "unchanged"},
+      "strcmp": {"category": "review"}
+    },
+    "alias.xlls": {"strlen": {"category": "review", "current": "declare i64 @strlen(ptr(i8))"}},
+    "transfer.xlls": {
+      "strlen": {
+        "category": "review",
+        "current": "declare i64 @strlen(&owned ptr)",
+        "declaration": null,
+        "ownership": {"parameters": {"1": "&owned"}}
+      }
+    },
+    "comparators": {
+      "qsort": {"declaration": "declare void @qsort(ptr, i64, i64, ptr(i32 (ptr(&const), ptr(&const))))"},
+      "bsearch": {
+        "category": "review",
+        "declaration": "declare ptr @bsearch(ptr(&const), ptr(&const), i64, i64, ptr(i32 (ptr(&const), ptr(&const))))"
+      }
+    },
+    "ownership": {
+      "@resize_nonzero": {"parameters": {"1": "&owned(success)"}},
+      "@release_slot": {"parameters": {"1": "&owned &ref"}},
+      "@dup": {"failure_sentinel": "-1"},
+      "@malloc": {"failure_sentinel": "null"},
+      "@free": {"parameters": {"1": "&owned"}},
+      "@close": {"parameters": {"1": "&owned"}}
+    }
+  }
+}

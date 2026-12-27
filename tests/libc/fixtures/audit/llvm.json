@@ -1,0 +1,45 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "cases": {
+    "variadic": {
+      "declare i32 @format(ptr noundef, i64, ptr, ...)": {"@format": "i32(ptr, i64, ptr, ...)"},
+      "declare i32 @format(...)": {},
+      "declare i32 @format(ptr, ..., i32)": {},
+      "declare i32 @format(ptr, ..., ...)": {},
+      "declare i32 @format(ptr, fp128, ...)": {},
+      "declare i32 @format(ptr inreg, ...)": {}
+    },
+    "floating": {
+      "float": ["declare float @pair(float, float)", "float(float, float)"],
+      "double": ["declare double @pair(double, double)", "double(double, double)"]
+    },
+    "comparisons": {
+      "@allocate": [
+        ["declare ptr @allocate(i64, i64) #0\nattributes #0 = { allocsize(1) nounwind }", "declare ptr @allocate(i64, i64)", "matched"],
+        ["declare ptr @allocate(i64, i64) #0\nattributes #0 = { allocsize(1) nounwind }", "declare ptr @allocate(i64, i64 inreg)", "mismatch"],
+        ["declare ptr @allocate(i64, i64) #0\nattributes #0 = { allocsize(x) nounwind }", "declare ptr @allocate(i64, i64)", "unverified"],
+        ["declare ptr @allocate(i64, i64) #0\nattributes #0 = { allocsize(1) unknown nounwind }", "declare ptr @allocate(i64, i64)", "unverified"],
+        ["declare ptr @allocate(i64, i64) #0\nattributes #0 = { allocsize(1, 0) nounwind }", "declare ptr @allocate(i64, i64)", "unverified"]
+      ],
+      "@scan": [
+        ["declare i32 @scan(ptr, ...)", "declare i32 @scan(ptr)", "mismatch"],
+        ["declare i32 @scan(ptr, ...)", "declare i32 @scan(i32, ...)", "mismatch"],
+        ["declare i32 @scan(ptr, ...)", "declare signext i32 @scan(ptr, ...)", "mismatch"],
+        ["declare i32 @scan(ptr, ...)", "declare i32 @scan(ptr inreg, ...)", "mismatch"],
+        ["declare fastcc i32 @scan(ptr, ...)", "declare fastcc i32 @scan(ptr, ...)", "unverified"],
+        ["declare i32 @scan(ptr sret(i32), ...)", "declare i32 @scan(ptr sret(i32), ...)", "unverified"],
+        ["declare i32 @scan(ptr, ...) #0\nattributes #0 = { unknown }", "declare i32 @scan(ptr, ...) #0\nattributes #0 = { unknown }", "unverified"]
+      ],
+      "@parse": [
+        ["declare float @parse(ptr)", "declare float @parse(ptr)", "matched"],
+        ["declare float @parse(ptr)", "declare i32 @parse(ptr)", "mismatch"],
+        ["declare float @parse(ptr)", "declare fp128 @parse(ptr)", "unverified"],
+        ["declare double @parse(ptr)", "declare double @parse(ptr)", "matched"],
+        ["declare double @parse(ptr)", "declare i64 @parse(ptr)", "mismatch"],
+        ["declare double @parse(ptr)", "declare fp128 @parse(ptr)", "unverified"]
+      ]
+    },
+    "redirect": {"symbol": "@scan", "declaration": "declare i32 @scan(ptr, ...)", "alias": "@__isoc99_sscanf"}
+  }
+}

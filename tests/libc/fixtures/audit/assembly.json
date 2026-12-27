@@ -1,0 +1,21 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "cases": {
+    "strlen": {
+      "declaration": "declare i64 @strlen(ptr(ptr(&const i8)))",
+      "category": "annotation",
+      "expected": {"verification": "source mismatch", "evidence": {"status": "matched"}}
+    },
+    "strcmp": {
+      "declaration": "declare i64 @strcmp(ptr(&const i8), ptr(&const i8))",
+      "category": "annotation",
+      "expected": {"verification": "mismatch"}
+    },
+    "memmove": {
+      "declaration": "declare ptr @memmove(ptr, ptr(&const), i64)",
+      "category": "missing",
+      "expected": {"verification": "verified"}
+    }
+  }
+}
