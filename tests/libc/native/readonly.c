@@ -1,13 +1,27 @@
 // Copyright (c) 2026 xllc contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Use the XSI realpath declaration on both Darwin and glibc.
+// Include the legacy strings interfaces. The separate address probe
+// selects the XSI realpath symbol independently of this type check.
+#ifdef __linux__
+#define _DEFAULT_SOURCE
 #define _XOPEN_SOURCE 700
+#else
+#define _DARWIN_C_SOURCE
+#endif
+#include <arpa/inet.h>
 #include <dirent.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/mman.h>
 #include <unistd.h>
+#include <wchar.h>
+#include <wctype.h>
 
 // Check pointee qualifiers before Clang erases them in the LLVM address probe.
 #define CHECK(name, type) _Static_assert(_Generic(&name, type: 1, default: 0), #name)

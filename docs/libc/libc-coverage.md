@@ -70,17 +70,24 @@ passes protected strings to `strlen`, `strcmp`, `opendir`, `realpath` and
 `fwrite` and `write`. It reuses the destinations returned by `memcpy`,
 `memmove` and `memset` as writable pointers.
 
-The native check discovers `mem*` declarations in `string.h` automatically.
-It compares Clang's source types with XLLC inspection, including parameter
-modes and pointer access. An ordinary addition needs only the binding.
-Keep explicit expectations for deliberate differences. For example, C
-returns `void *` from `memchr`, but XLLC protects the alias into its input.
+The native check batches the selected declarations from the string, wide
+character, stdio, stdlib, inttypes, math, memory mapping, inet, fcntl and
+unistd headers in one Clang type dump. It compares the source types with
+XLLC inspection, including parameter modes and pointer access. An ordinary
+addition in those headers needs only the binding for this comparison.
 
-Add rejected writes to the
-[negative consumer](../../tests/libc/native/readonly_outputs.xlls) and list
-the rejected operands in [source order](../../tests/libc/native/readonly_outputs.expected).
-Each must produce `argument_type_mismatch` on that operand. These fixtures
-run together under `make -f tools/libc/Makefile abi`.
+Keep explicit expectations for deliberate differences. Search results such
+as `memchr` and conversion end pointers borrow the protected input. C alone
+cannot establish that protection, managed allocation and release, or XLLC
+storage identities. Raw pointers and platform handles also need separate
+review. The native symbol and lowered signature checks run independently.
+
+Add rejected calls to the
+[negative consumer](../../tests/libc/native/rejected.xlls) and list
+[diagnostic codes and operands](../../tests/libc/native/rejected.expected)
+in source order. The check compares the exact operand bytes, requires a
+repeated release to point at the second use and checks that a mismatched
+stream handle names the expected `ptr(%FILE)` type.
 
 ## B1 common string functions
 
@@ -153,7 +160,7 @@ All three profiles lowered both prototypes to `i64(ptr, ptr, i32)`. The source c
 Clang address probes still compare all four physical heap prototypes.
 `make -f tools/libc/Makefile abi` also checks the inspected result sentinels, consuming `free`
 parameter and ordinary `realloc` inputs. It runs the [native caller](../../tests/libc/native/heap.xlls)
-and checks [rejected calls](../../tests/libc/native/heap_errors.xlls) for an unchecked
+and checks [rejected calls](../../tests/libc/native/rejected.xlls) for an unchecked
 allocation and a second release. The [nonzero replacement pilot](https://github.com/jacogr/xllc/issues/1040)
 can impose a size check that the raw C declaration cannot.
 
@@ -254,7 +261,7 @@ and unconditional consumption by both close functions.
 
 The [host caller](../../tests/libc/native/streams.xlls) opens a readable file and
 a directory, returns each close status and rejects an absent child for
-both operations. The [retry case](../../tests/libc/native/stream_retry.xlls)
+both operations. The [retry case](../../tests/libc/native/rejected.xlls)
 must report `use_after_move` at the second close even on the error edge.
 The [directory consumer](../../tests/libc/native/c_bindings.xlls) closes the
 handle after a failed read as well as on success.

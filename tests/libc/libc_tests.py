@@ -110,14 +110,6 @@ def check_heap_contracts(functions, env, link, work):
 		env=env, check=True, timeout=30)
 	subprocess.run([*link, work / "heap.bc", "-o", work / "heap"], check=True, timeout=30)
 	subprocess.run([work / "heap"], check=True, timeout=15)
-	path = Path("tests/libc/native/heap_errors.xlls")
-	result = subprocess.run([driver, "check", path, *binding_args(), "--json"],
-		env=env, capture_output=True, timeout=30)
-	source = path.read_bytes()
-	errors = [(error["code"], selected(source, error["location"])) for error in report(result, 1)["diagnostics"]]
-	if errors != [("unchecked_result", "@calloc"), ("use_after_move", "%item")]:
-		# Require both failures at the intended operands.
-		sys.exit(f"native_c_bindings: wrong heap diagnostics {errors}")
 
 
 def check_binding_abi(abi, clang, reviewed, expanded):
@@ -261,29 +253,9 @@ def check_float_constants(clang, groups, bitcode):
 
 def check_open_calls(abi, clang, bitcode):
 	"""Compare promoted file and semaphore creation arguments and mode-free reopen with Clang."""
-	probe = """#ifdef __linux__
-#define _POSIX_C_SOURCE 200809L
-#endif
-#include <fcntl.h>
-#include <semaphore.h>
-/* Capture both promoted creation operands on this target. */
-sem_t *create_sem(const char *p) {
-	return sem_open(p, O_CREAT | O_EXCL, (mode_t)(S_IRUSR | S_IWUSR), 0u);
-}
-int create(const char *p) {
-	return open(p, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, (mode_t)(S_IRUSR | S_IWUSR));
-}
-int reopen(const char *p) {
-	return open(p, O_RDONLY | O_CLOEXEC);
-}
-/* Check the combined directory flags without relying on filesystem behavior. */
-int open_directory(const char *p) {
-	return open(p, O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
-}
-"""
 	flags = [*binding_sdk_flags(), "-S", "-emit-llvm", "-o", "-"]
-	native = subprocess.check_output([*clang, *flags, "-std=c11", "-O0", "-fno-builtin", "-x", "c", "-"],
-		input=probe, text=True, timeout=30)
+	native = subprocess.check_output([*clang, *flags, "-std=c11", "-O0", "-fno-builtin",
+		"tests/libc/native/open.c"], text=True, timeout=30)
 	# Fold the consumer's flag expressions without changing the executable under test.
 	imported = subprocess.check_output([*clang, *flags, "-O1", bitcode], text=True, timeout=30)
 
@@ -325,95 +297,44 @@ def check_socket_layouts(abi, driver, env, clang, work, host):
 		check_record_layout(abi, driver, env, clang, work, "netinet/in.h", record, tag, fields)
 
 
-def check_wide_annotations(abi, functions):
-	"""Check permissions, element widths and borrowed aliases erased by LLVM."""
-	wide = "ptr(&const i32)"
-	buffer = "ptr(i32)"
-	byte = "ptr(&const i8)"
-	state = "ptr(%Mbstate)"
-	# Slot zero is the result. Writable cursor slots retain read-only input pointers.
-	contracts = {
-		"wcslen": {1: wide}, "wcsxfrm": {1: buffer, 2: wide},
-		"wcstok": {0: buffer, 1: buffer, 2: wide, 3: "ptr(ptr(i32))"},
-		"wmemset": {0: buffer, 1: buffer},
-		"mbsinit": {1: "ptr(&const %Mbstate)"}, "mbrlen": {1: byte, 3: state},
-		"mbrtowc": {1: buffer, 2: byte, 4: state}, "wcrtomb": {1: "ptr(i8)", 3: state},
-		"mbsrtowcs": {1: buffer, 2: "ptr(ptr(&const i8))", 4: state},
-		"wcsrtombs": {1: "ptr(i8)", 2: "ptr(ptr(&const i32))", 4: state},
-	}
-	for name in ("wcscpy", "wcsncpy", "wcscat", "wcsncat", "wmemcpy", "wmemmove"):
-		contracts[name] = {0: buffer, 1: buffer, 2: wide}
-	for name in ("wcscmp", "wcscoll", "wcsncmp", "wcscspn", "wcsspn", "wmemcmp"):
-		contracts[name] = {1: wide, 2: wide}
-	for name in ("wcschr", "wcsrchr", "wmemchr"):
-		contracts[name] = {0: wide, 1: wide}
-	for name in ("wcspbrk", "wcsstr"):
-		contracts[name] = {0: wide, 1: wide, 2: wide}
-	for name in abi["WIDE_NUMBERS"]:
-		contracts[name] = {1: wide, 2: "ptr(ptr(&const i32))"}
-	for name, slots in contracts.items():
-		item = functions[name]
-		for slot, spelling in slots.items():
-			arg = item["parameters"][slot - 1] if slot else None
-			if (arg and arg["mode"] != "ordinary") or (arg["type"] if arg else item["return"])["spelling"] != spelling:
-				# Reject a lost qualifier even when the native signature still matches.
-				sys.exit(f"native_c_bindings: changed wide pointer for {name} slot {slot}")
-
-
 def check_binding_annotations(abi, functions):
-	"""Preserve source contracts that have identical opaque pointer ABIs."""
-	# Slot zero denotes the result. Test both sides of the access contract
-	# without imposing a particular spelling on unrelated pointer arguments.
-	protected = {"open": (1,), "strerror": (0,),
-		"strchr": (0, 1), "strpbrk": (0, 1, 2), "strrchr": (0, 1), "strstr": (0, 1, 2),
-		"bcmp": (1, 2), "bcopy": (1,), "index": (0, 1), "rindex": (0, 1),
-		"strcasecmp": (1, 2), "strncasecmp": (1, 2), "atof": (1,), "atoi": (1,), "atol": (1,), "atoll": (1,), "unsetenv": (1,),
-		"wctype": (1,), "wctrans": (1,), "fputs": (1,),
-		"fprintf": (2,), "snprintf": (3,), "scanf": (1,), "fscanf": (2,)}
+	"""Check XLLC storage identities and intentional departures from C."""
+	def argument(name, index, spelling):
+		arg = functions[name]["parameters"][index]
+		if arg["mode"] != "ordinary" or arg["type"]["spelling"] != spelling:
+			sys.exit(f"native_c_bindings: expected {name} argument {index + 1} to be {spelling}, got {arg}")
+
+	def parameters(name, types):
+		params = functions[name]["parameters"]
+		if ([p["type"].get("spelling", p["type"].get("name")) for p in params] != types
+				or any(p["mode"] != "ordinary" for p in params)):
+			sys.exit(f"native_c_bindings: expected {name} arguments {types}, got {params}")
+
+	# The platform mbstate_t is represented by a shared opaque state type.
+	state = "ptr(%Mbstate)"
+	for name, types in {
+		"mbsinit": ["ptr(&const %Mbstate)"],
+		"mbrlen": ["ptr(&const i8)", "i64", state],
+		"mbrtowc": ["ptr(i32)", "ptr(&const i8)", "i64", state],
+		"wcrtomb": ["ptr(i8)", "i32", state],
+		"mbsrtowcs": ["ptr(i32)", "ptr(ptr(&const i8))", "i64", state],
+		"wcsrtombs": ["ptr(i8)", "ptr(ptr(&const i32))", "i64", state],
+	}.items():
+		parameters(name, types)
 	if sys.platform == "linux":
-		# glibc lends a read-only transformation descriptor, erased to ptr in LLVM.
-		protected["wctrans"] = (0, 1)
-		protected["towctrans"] = (2,)
-	writable = {"fread": (1,), "read": (2,),
-		"bcopy": (2,), "bzero": (1,), "fgets": (0, 1), "snprintf": (1,)}
-	for suffix, scalar in (("", "double"), ("f", "float")):
-		# LLVM erases output widths as well as access to the borrowed NaN tag.
-		for base, slot, spelling in (("frexp", 2, "ptr(i32)"), ("modf", 2, f"ptr({scalar})"),
-				("remquo", 3, "ptr(i32)"), ("nan", 1, "ptr(&const i8)")):
-			name = base + suffix
-			arg = functions[name]["parameters"][slot - 1]
-			if arg["mode"] != "ordinary" or arg["type"]["spelling"] != spelling:
-				# A same-width integer or an opaque pointer loses the source contract.
-				sys.exit(f"native_c_bindings: changed math pointer for {name} slot {slot}")
-	for name in ("strcat", "strcpy", "strncat", "strncpy", "strtok", "strxfrm"):
-		# The second string is read-only. Only strxfrm returns a length instead of an alias.
-		protected[name] = (2,)
-		writable[name] = (1,) if name == "strxfrm" else (0, 1)
-	for name in itertools.chain.from_iterable(abi["END_POINTERS"].values()):
-		# The writable end slot receives a protected alias into the input.
-		protected[name] = (1,)
-		writable[name] = (2,)
-		slot = functions[name]["parameters"][1]["type"]
-		if slot.get("element", {}).get("spelling") != "ptr(&const i8)":
-			# An opaque or writable inner pointer would lose the input protection.
-			sys.exit(f"native_c_bindings: changed end pointer for {name}")
-	for readonly, contracts in ((True, protected), (False, writable)):
-		# LLVM erases the permission and whether the argument is a value or reference.
-		for name, slots in contracts.items():
-			item = functions[name]
-			for slot in slots:
-				# Results have no parameter mode and never introduce an implicit borrow.
-				arg = item["parameters"][slot - 1] if slot else None
-				typ = arg["type"] if arg else item["return"]
-				if (arg and arg["mode"] != "ordinary" or typ["kind"] != "pointer"
-						or typ.get("readonly", False) != readonly):
-					sys.exit(f"native_c_bindings: changed pointer access for {name} slot {slot}")
+		# glibc's transformation descriptor is deliberately opaque.
+		parameters("wctrans", ["ptr(&const i8)"])
+		argument("towctrans", 1, "ptr(&const)")
+		if functions["wctrans"]["return"]["spelling"] != "ptr(&const)":
+			sys.exit("native_c_bindings: changed transformation descriptor")
+	if functions["strerror"]["return"]["spelling"] != "ptr(&const i8)":
+		sys.exit("native_c_bindings: expected a protected error message")
 	# Static results are borrowed. The reentrant calls return the caller's writable record.
 	for name in ("gmtime", "localtime"):
 		for suffix, result, inputs in (("", "ptr(&const %Tm)", ["ptr(&const i64)"]),
 				("_r", "ptr(%Tm)", ["ptr(&const i64)", "ptr(%Tm)"])):
-			item = functions[name + suffix]
-			if item["return"]["spelling"] != result or [p["type"]["spelling"] for p in item["parameters"]] != inputs:
+			parameters(name + suffix, inputs)
+			if functions[name + suffix]["return"]["spelling"] != result:
 				sys.exit(f"native_c_bindings: changed calendar storage for {name}{suffix}")
 	# LLVM erases the writable PID, borrowed vectors and the two distinct storage identities.
 	for name in abi["REQUIRED"]["spawn.h"]:
@@ -425,9 +346,7 @@ def check_binding_annotations(abi, functions):
 			# Initialization, destruction and action edits require writable storage.
 			pointers = ("ptr(%SpawnAttr)" if name.startswith("posix_spawnattr_") else "ptr(%SpawnFileActions)",)
 		for slot, spelling in enumerate(pointers):
-			arg = functions[name]["parameters"][slot]
-			if arg["mode"] != "ordinary" or arg["type"]["spelling"] != spelling:
-				sys.exit(f"native_c_bindings: changed spawn argument for {name} slot {slot}")
+			argument(name, slot, spelling)
 	# The callback parameter and previous disposition share one exact callable type.
 	handler = functions["signal"]
 	arg = handler["parameters"][1]
@@ -436,9 +355,7 @@ def check_binding_annotations(abi, functions):
 	# LLVM erases the difference between an ordinary pointer and a reference to a pointer.
 	for name, slot, spelling in (("wait", 0, "ptr(i32)"), ("waitpid", 1, "ptr"),
 			("execvp", 0, "ptr"), ("execvp", 1, "ptr")):
-		arg = functions[name]["parameters"][slot]
-		if arg["mode"] != "ordinary" or arg["type"]["spelling"] != spelling:
-			sys.exit(f"native_c_bindings: changed process argument for {name} slot {slot}")
+		argument(name, slot, spelling)
 	for name, slot, spelling in (("gettimeofday", 0, "ptr(%Timeval)"), ("gettimeofday", 1, "ptr"),
 			("getitimer", 1, "ptr(%Itimerval)"), ("setitimer", 1, "ptr(&const %Itimerval)"),
 			("setitimer", 2, "ptr(%Itimerval)"), ("utimes", 0, "ptr(&const i8)"),
@@ -446,8 +363,7 @@ def check_binding_annotations(abi, functions):
 			("timespec_get", 0, "ptr(%Timespec)"), ("time", 0, "ptr(i64)"), ("mktime", 0, "ptr(%Tm)"),
 			("strftime", 0, "ptr(i8)"), ("strftime", 2, "ptr(&const i8)"), ("strftime", 3, "ptr(&const %Tm)")):
 		# Preserve the raw timing buffer and the typed calendar arguments.
-		if functions[name]["parameters"][slot]["type"]["spelling"] != spelling:
-			sys.exit(f"native_c_bindings: changed time argument for {name} slot {slot}")
+		argument(name, slot, spelling)
 	for name, slot, spelling in (("getaddrinfo", 1, "ptr(&const i8)"), ("getaddrinfo", 2, "ptr(&const i8)"),
 			("getaddrinfo", 3, "ptr(&const %Addrinfo)"), ("getaddrinfo", 4, "ptr(ptr(%Addrinfo))"),
 			("freeaddrinfo", 1, "ptr(%Addrinfo)"), ("gai_strerror", 0, "ptr(&const i8)"),
@@ -462,20 +378,9 @@ def check_binding_annotations(abi, functions):
 	for name, result, args in (("dlopen", handle, [text, "i32"]), ("dlsym", "ptr", [handle, text]),
 			("dlerror", text, []), ("dlclose", "i32", [handle])):
 		# LLVM erases the difference between names, handles and symbol addresses.
-		item = functions[name]
-		params = item["parameters"]
-		if (item["return"]["spelling"] != result or [p["type"]["spelling"] for p in params] != args or
-				any(p["mode"] != "ordinary" for p in params)):
+		parameters(name, args)
+		if functions[name]["return"]["spelling"] != result:
 			sys.exit(f"native_c_bindings: changed loader contract for {name}")
-	for name in abi["REQUIRED"]["sys/mman.h"]:
-		# Only page locking takes a const address.
-		address = functions[name]["parameters"][0]
-		expected = "ptr(&const)" if name in ("mlock", "munlock") else "ptr"
-		if address["mode"] != "ordinary" or address["type"]["spelling"] != expected:
-			sys.exit(f"native_c_bindings: changed mapping address for {name}")
-	if functions["mmap"]["return"]["spelling"] != "ptr":
-		# The returned address has no prescribed pointee type.
-		sys.exit("native_c_bindings: changed mmap result")
 	sem = "ptr(%Semaphore)"
 	pointers = {"sem_open": {0: sem, 1: "ptr(&const i8)"}, "sem_unlink": {1: "ptr(&const i8)"},
 		"sem_close": {1: sem}, "sem_post": {1: sem}, "sem_wait": {1: sem}, "sem_trywait": {1: sem}}
@@ -495,17 +400,11 @@ def check_binding_annotations(abi, functions):
 		if name == "pthread_rwlock_init":
 			# Initialization borrows optional read-only attributes.
 			types.append("ptr(&const %PthreadRwlockAttr)")
-		params = functions[name]["parameters"]
-		if [p["type"]["spelling"] for p in params] != types or any(p["mode"] != "ordinary" for p in params):
-			sys.exit(f"native_c_bindings: changed lock contract for {name}")
+		parameters(name, types)
 	for name, types in {"pthread_create": ["ptr(%Pthread)", "ptr(&const %PthreadAttr)", "ptr(ptr (ptr))", "ptr"],
 			"pthread_join": ["%Pthread", "ptr(ptr)"], "pthread_detach": ["%Pthread"],
 			"pthread_equal": ["%Pthread", "%Pthread"]}.items():
-		# Require ordinary handles, a typed callback and the optional join result slot.
-		params = functions[name]["parameters"]
-		if ([p["type"].get("spelling", p["type"].get("name")) for p in params] != types
-				or any(p["mode"] != "ordinary" for p in params)):
-			sys.exit(f"native_c_bindings: changed thread contract for {name}")
+		parameters(name, types)
 	if functions["pthread_self"]["return"].get("name") != "%Pthread":
 		# Use the common handle alias even on the integer ABI.
 		sys.exit("native_c_bindings: changed thread identity")
@@ -516,43 +415,17 @@ def check_binding_annotations(abi, functions):
 			"setsockopt": {3: "ptr(&const)"}, "send": {1: "ptr(&const)"}, "recv": {1: "ptr"},
 			"sendto": {1: "ptr(&const)", 4: "ptr(&const)"}, "recvfrom": {1: "ptr", 4: "ptr", 5: "ptr(i32)"}}.items():
 		for slot, spelling in slots.items():
-			arg = functions[name]["parameters"][slot]
-			if arg["mode"] != "ordinary" or arg["type"]["spelling"] != spelling:
-				# LLVM erases output widths and input protection.
-				sys.exit(f"native_c_bindings: changed socket pointer for {name} slot {slot}")
-	for name, slot, spelling in (("inet_pton", 2, "ptr(&const i8)"), ("inet_pton", 3, "ptr"),
-			("inet_ntop", 0, "ptr(&const i8)"), ("inet_ntop", 2, "ptr(&const)"), ("inet_ntop", 3, "ptr(i8)")):
-		# Preserve the text and binary access contracts across opaque LLVM pointers.
-		item = functions[name]
-		arg = item["parameters"][slot - 1] if slot else None
-		if (arg and arg["mode"] != "ordinary") or (arg["type"] if arg else item["return"])["spelling"] != spelling:
-			sys.exit(f"native_c_bindings: changed address pointer for {name} slot {slot}")
+			argument(name, slot, spelling)
 	for name, spelling in (("setlocale", "ptr(&const i8)"), ("localeconv", "ptr(&const %Lconv)")):
 		# Both C results borrow libc storage even though their C pointees are mutable.
 		if functions[name]["return"]["spelling"] != spelling:
 			sys.exit(f"native_c_bindings: changed borrowed result for {name}")
-	locale = functions["setlocale"]["parameters"][1]
-	if locale["mode"] != "ordinary" or locale["type"]["spelling"] != "ptr(&const i8)":
-		# A nullable string argument supports queries without changing the locale.
-		sys.exit("native_c_bindings: changed locale name argument")
+	argument("setlocale", 1, "ptr(&const i8)")
 	for name, slot, spelling in (("stat", 0, "ptr(&const i8)"), ("stat", 1, "ptr(%Stat)"),
 			("futimens", 1, "ptr(&const)"), ("utimensat", 1, "ptr(&const i8)"),
 			("utimensat", 2, "ptr(&const)")):
 		# Only the stat output record is writable. Preserve the borrowed inputs.
-		arg = functions[name]["parameters"][slot]
-		if arg["mode"] != "ordinary" or arg["type"]["spelling"] != spelling:
-			sys.exit(f"native_c_bindings: changed file metadata argument for {name} slot {slot}")
-	# Distinguish borrowed C strings from opaque buffer inputs and keep the
-	# caller's realpath destination writable. Slot numbers start at one.
-	for name, slot, spelling in (
-			("fwrite", 1, "ptr(&const)"),
-			("write", 2, "ptr(&const)"), ("read", 2, "ptr"),
-			("strlen", 1, "ptr(&const i8)"), ("strcmp", 1, "ptr(&const i8)"), ("strcmp", 2, "ptr(&const i8)"),
-			("fopen", 1, "ptr(&const i8)"), ("fopen", 2, "ptr(&const i8)"),
-			("realpath", 1, "ptr(&const i8)"), ("realpath", 2, "ptr")):
-		arg = functions[name]["parameters"][slot - 1]
-		if arg["mode"] != "ordinary" or arg["type"]["spelling"] != spelling:
-			sys.exit(f"native_c_bindings: changed byte pointer for {name} slot {slot}")
+		argument(name, slot, spelling)
 	for name, slot, spelling in (("opendir", 0, "ptr"), ("opendir", 1, "ptr(&const i8)"), ("fdopendir", 0, "ptr"),
 			("readdir", 0, "ptr(i8)"), ("readdir", 1, "ptr"), ("closedir", 1, "ptr"), ("dirfd", 1, "ptr"),
 			("rewinddir", 1, "ptr"), ("telldir", 1, "ptr"), ("seekdir", 1, "ptr")):
@@ -569,15 +442,8 @@ def check_binding_annotations(abi, functions):
 	if sys.platform == "darwin" and functions["_NSGetExecutablePath"]["parameters"][1]["type"].get("spelling") != "ptr(i32)":
 		# The buffer capacity is a writable 32-bit slot on Darwin.
 		sys.exit("native_c_bindings: changed executable path capacity pointer")
-	for name, slot in {"fopen": 0, "tmpfile": 0, "fread": 4, "fwrite": 4, "fclose": 1,
-			"ferror": 1, "fflush": 1, "fseek": 1, "fileno": 1, "fgetc": 1, "fputc": 2,
-			"feof": 1, "clearerr": 1, "ftell": 1, "rewind": 1, "fgets": 3, "fputs": 2,
-			"fprintf": 1, "fscanf": 1}.items():
-		# A bare ptr or an unrelated handle would erase to the same LLVM type.
-		item = functions[name]
-		typ = item["return"] if not slot else item["parameters"][slot - 1]["type"]
-		if typ.get("spelling") != "ptr(%FILE)":
-			sys.exit(f"native_c_bindings: lost FILE identity for {name}")
+	# The XLLC destination and result are opaque, whereas C uses char *.
+	parameters("realpath", ["ptr(&const i8)", "ptr"])
 
 
 def check_stat(driver, env, link, work):
@@ -607,17 +473,10 @@ def check_stream_ownership(functions, driver, env, link, work):
 		env=env, check=True, timeout=30)
 	subprocess.run([*link, bitcode, "-o", app], check=True, timeout=30)
 	subprocess.run([app, bitcode, work, work / "absent"], check=True, timeout=10)
-	retry = Path("tests/libc/native/stream_retry.xlls")
-	result = subprocess.run([driver, "check", retry, *binding_args(), "--json"],
-		env=env, capture_output=True, timeout=15)
-	error = report(result, 1)["diagnostics"][0]
-	if error["code"] != "use_after_move" or error["location"]["range"][0] != retry.read_bytes().rindex(b"%file"):
-		# Reject the second close specifically, after the first reported failure.
-		sys.exit(f"native_c_bindings: wrong close retry diagnostic {error}")
 
 
-def check_byte_access(functions, string_symbols, driver, env, clang):
-	"""Compare memory contracts before LLVM erases qualifiers, then check representative calls."""
+def check_source_types(abi, functions, reviewed, clang):
+	"""Compare ordinary declarations with one native Clang type batch."""
 	audit = runpy.run_path("tools/libc/bindings-audit.py")
 	source = Path("tests/libc/native/readonly.c").read_text()
 
@@ -627,27 +486,62 @@ def check_byte_access(functions, string_symbols, driver, env, clang):
 
 	# Reuse the native qualifier probe for the whole family, including new declarations.
 	macros = dict(re.findall(r"^#define (\w+) (.*)$", compile_c(source, "-E", "-dM").stdout, re.M))
-	names = [name for name in string_symbols if name.startswith("mem")]
-	for name, tree in audit["recover_types"](compile_c, source, names, macros).items():
+	headers = ("string.h", "strings.h", "wchar.h", "wctype.h", "stdio.h", "stdlib.h", "inttypes.h",
+		"math.h", "sys/mman.h", "arpa/inet.h", "fcntl.h", "unistd.h")
+	# Raw pointer APIs and platform identities have separate checks where C cannot supply the policy.
+	exceptions = {"strerror", "getenv", "realpath", "mkstemp", "mkdtemp", "printf", "puts", "dprintf",
+		"rename", "sscanf", "execvp", "unlink", "readlink", "rmdir", "link", "access", "_exit",
+		"mbsinit", "mbrlen", "mbrtowc", "wcrtomb", "mbsrtowcs", "wcsrtombs"}
+	if sys.platform == "linux":
+		exceptions.update(("wctrans", "towctrans"))
+	symbols = {name: physical[1:] for header in headers for name, physical in reviewed[header].items()
+		if name not in exceptions}
+	searches = {"memchr", "strchr", "strrchr", "strpbrk", "strstr", "index", "rindex",
+		"wcschr", "wcsrchr", "wcspbrk", "wcsstr", "wmemchr"}
+	numbers = set(itertools.chain.from_iterable(abi["END_POINTERS"].values())).union(abi["WIDE_NUMBERS"])
+	for name, tree in audit["recover_types"](compile_c, source, symbols, macros).items():
 		if tree.get("kind") != "FunctionProtoType" or "review" in tree:
 			sys.exit(f"native_c_bindings: unresolved {name} prototype: {tree}")
-		if name == "memchr":
-			# C returns void *, but the XLLC alias must retain the input's protection.
+		item = functions[symbols[name]]
+		if name in searches:
+			# A returned alias cannot grant write access to the first argument.
 			tree = dict(tree, result=tree["parameters"][0])
-		if not audit["prototype_matches"](tree, functions[string_symbols[name][1:]]):
+		elif name in numbers:
+			# The caller writes an end pointer which borrows the protected input.
+			first, end, *rest = tree["parameters"]
+			# Some headers qualify the writable outer slot with restrict.
+			end, _ = audit["qualified_type"](end)
+			tree = dict(tree, parameters=[first, dict(end, inner=first), *rest])
+		# Ownership is checked independently. Compare only the underlying value types here.
+		if name in ("fopen", "malloc", "calloc"):
+			item = dict(item, owned=False)
+		if name in ("fclose", "free"):
+			release, = item["parameters"]
+			item = dict(item, parameters=[dict(release, mode="ordinary")])
+		if not audit["prototype_matches"](tree, item):
 			sys.exit(f"native_c_bindings: changed {name} access or mode for {tree['spelling']}")
 
+
+def check_consumers(driver, env):
+	"""Check permitted calls and each intentionally rejected operand."""
 	subprocess.run([driver, "check", "tests/libc/native/readonly.xlls", *binding_args()],
 		env=env, check=True, timeout=30)
-	outputs = Path("tests/libc/native/readonly_outputs.xlls")
-	result = subprocess.run([driver, "check", outputs, *binding_args(), "--json"],
+	path = Path("tests/libc/native/rejected.xlls")
+	result = subprocess.run([driver, "check", path, *binding_args(), "--json"],
 		env=env, capture_output=True, timeout=30)
-	source = outputs.read_bytes()
-	errors = [(error["code"], selected(source, error["location"])) for error in report(result, 1)["diagnostics"]]
-	# A different failing argument must not mask acceptance of a protected destination.
-	expected = outputs.with_suffix(".expected").read_text().splitlines()
-	if errors != [("argument_type_mismatch", dst) for dst in expected if dst and not dst.startswith("#")]:
-		sys.exit(f"native_c_bindings: wrong protected destination diagnostics {errors}")
+	source = path.read_bytes()
+	actual = []
+	for error in report(result, 1)["diagnostics"]:
+		operand = selected(source, error["location"])
+		actual.append(f"{error['code']} {operand}")
+		# Only the repeated release is invalid. The first call uses the same spelling.
+		if error["code"] == "use_after_move" and error["location"]["range"][0] != source.rindex(operand.encode()):
+			sys.exit(f"native_c_bindings: wrong release {error}")
+		if operand == "%wrong" and "ptr(%FILE)" not in error["message"]:
+			sys.exit(f"native_c_bindings: wrong stream diagnostic {error}")
+	expected = path.with_suffix(".expected").read_text().splitlines()
+	if actual != [line for line in expected if line and not line.startswith("#")]:
+		sys.exit(f"native_c_bindings: wrong rejected calls {actual}")
 
 
 def native_c_bindings():
@@ -933,23 +827,12 @@ def native_c_bindings():
 				# Darwin supplies only named handles.
 				sys.exit("native_c_bindings: expected opaque Darwin semaphore")
 			functions = {item["name"][1:]: item for item in doc["declarations"] if item["kind"] == "function"}
-			for public, physical in reviewed["stdio.h"].items():
-				# Check scanner permissions by public name even on glibc redirects.
-				functions[public] = functions[physical[1:]]
 			check_heap_contracts(functions, env, link, work)
 			check_binding_annotations(abi, functions)
-			check_byte_access(functions, reviewed["string.h"], driver, env, clang)
+			check_source_types(abi, functions, reviewed, clang)
+			check_consumers(driver, env)
 			check_stat(driver, env, link, work)
 			check_stream_ownership(functions, driver, env, link, work)
-			check_wide_annotations(abi, functions)
-			bad = work / "wrong-handle.xlls"
-			bad.write_text('&import <stdio.h> { @fclose }\n%Other = type opaque\n'
-				'define i32 @bad(ptr(%Other) %p) { &ret @fclose(%p) }\n')
-			result = subprocess.run([driver, "check", bad, *binding_args(), "--json"], env=env, capture_output=True, timeout=15)
-			error = report(result, 1)["diagnostics"][0]
-			if error["code"] != "argument_type_mismatch" or "ptr(%FILE)" not in error["message"]:
-				# The physical pointer ABI must not erase a known handle mismatch.
-				sys.exit(f"native_c_bindings: wrong stream diagnostic {error}")
 			subprocess.run([driver, "build", all_headers, *binding_args(), "-o", work / "all.bc"], env=env, check=True, timeout=30)
 			check_float_constants(clang, abi["FLOAT_VALUES"], work / "all.bc")
 			invalid = work / "invalid/bad.name.h.xlls"
@@ -998,8 +881,8 @@ def native_c_bindings():
 			# Export a known integer only from the temporary library, never the executable.
 			library = work / ("fixture.dylib" if host == "darwin" else "fixture.so")
 			mode = "-dynamiclib" if host == "darwin" else "-shared"
-			subprocess.run([*link, "-fPIC", mode, "-x", "c", "-", "-o", library],
-				input=b"int xllc_fixture_value = 42;\n", check=True, timeout=30)
+			subprocess.run([*link, "-fPIC", mode, "tests/libc/native/library.c", "-o", library],
+				check=True, timeout=30)
 			# Darwin supplies these through libSystem. Keep Linux libraries after both inputs.
 			libraries = ["-lm", "-pthread", "-ldl"] if host == "linux" else []
 			subprocess.run([*link, obj, work / "all.bc", *libraries, "-o", app], check=True, timeout=30)
@@ -1008,7 +891,8 @@ def native_c_bindings():
 			# Keep the exclusive semaphore name within Darwin's length limit.
 			name = "/xllc-" + os.urandom(10).hex()
 			result = subprocess.run([app, path, work, name, library.resolve()], capture_output=True, timeout=10, umask=0o077)
-			if result.returncode or result.stdout != b"42\n" or result.stderr:
+			expected = probe.with_suffix(".stdout").read_bytes().split(b"\n", 2)[2]
+			if result.returncode or result.stdout != expected or result.stderr:
 				# A correct exit alone cannot demonstrate that the variadic conversion worked.
 				sys.exit(f"native_c_bindings: host calls failed: {result}")
 			# Distinct whole seconds expose a reversed pair or incorrect stride.
