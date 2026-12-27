@@ -1,0 +1,36 @@
+# Copyright (c) 2026 xllc contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[overloads]
+integer = ["i8", "i16", "i32", "i64", "i128"]
+even_bytes = ["i16", "i32", "i64", "i128"]
+float = ["f32", "f64"]
+copy = ["p0 p0 i32", "p0 p0 i64"]
+fill = ["p0 i32", "p0 i64"]
+conversion = ["i32 f32", "i32 f64", "i64 f32", "i64 f64"]
+
+[bit]
+integer = ["ctlz", "cttz", "ctpop", "bitreverse", "fshl", "fshr"]
+even_bytes = ["bswap"]
+
+[memory]
+copy = ["memcpy", "memmove"]
+fill = ["memset"]
+
+[arithmetic]
+integer = [
+    "abs", "smin", "smax", "umin", "umax",
+    "sadd.with.overflow", "uadd.with.overflow", "ssub.with.overflow",
+    "usub.with.overflow", "smul.with.overflow", "umul.with.overflow",
+    "sadd.sat", "uadd.sat", "ssub.sat", "usub.sat", "sshl.sat", "ushl.sat",
+]
+conversion = ["fptosi.sat", "fptoui.sat"]
+
+[math]
+float = [
+    "fabs", "sqrt", "copysign", "fma", "minimum", "maximum", "minnum", "maxnum",
+    "ceil", "floor", "trunc", "round", "roundeven",
+]
+
+[control]
+plain = ["trap", "debugtrap"]

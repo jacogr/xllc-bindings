@@ -1,0 +1,177 @@
+# Copyright (c) 2026 xllc contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+"""Resolve the reviewed intrinsic selection using the LLVM C API."""
+
+import argparse
+from contextlib import ExitStack
+import ctypes as c
+from pathlib import Path
+import subprocess
+import sys
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = (22, 1, 8)
+
+# LLVMGetIntrinsicDeclaration trusts the number and order of independent types.
+# Keep the safety boundary independent of the editable selection.
+TUPLES = {
+	"integer": {"i8", "i16", "i32", "i64", "i128"},
+	"even_bytes": {"i16", "i32", "i64", "i128"},
+	"float": {"f32", "f64"},
+	"copy": {"p0 p0 i32", "p0 p0 i64"},
+	"fill": {"p0 i32", "p0 i64"},
+	"conversion": {"i32 f32", "i32 f64", "i64 f32", "i64 f64"},
+}
+FAMILIES = {
+	"bit": {"integer": "ctlz cttz ctpop bitreverse fshl fshr", "even_bytes": "bswap"},
+	"memory": {"copy": "memcpy memmove", "fill": "memset"},
+	"arithmetic": {
+		"integer": (
+			"abs smin smax umin umax sadd.with.overflow uadd.with.overflow "
+			"ssub.with.overflow usub.with.overflow smul.with.overflow umul.with.overflow "
+			"sadd.sat uadd.sat ssub.sat usub.sat sshl.sat ushl.sat"
+		),
+		"conversion": "fptosi.sat fptoui.sat",
+	},
+	"math": {"float": "fabs sqrt copysign fma minimum maximum minnum maxnum ceil floor trunc round roundeven"},
+	"control": {"plain": "trap debugtrap"},
+}
+
+
+def entries(label, values, allowed):
+	if not isinstance(values, list) or not values:
+		raise ValueError(f"{label}: expected a nonempty array")
+	seen = set()
+	for value in values:
+		if not isinstance(value, str) or value not in allowed:
+			raise ValueError(f"{label}: unsupported {value!r}, expected one of {sorted(allowed)}")
+		if value in seen:
+			raise ValueError(f"{label}: duplicate {value!r}")
+		seen.add(value)
+	return values
+
+
+def selection(path):
+	with path.open("rb") as source:
+		tables = tomllib.load(source)
+	overloads = tables.pop("overloads", {})
+	if not isinstance(overloads, dict):
+		raise ValueError("expected an [overloads] table")
+	for group, values in overloads.items():
+		if group not in TUPLES:
+			raise ValueError(f"unknown overload group {group!r} (plain is reserved)")
+		entries(f"overloads.{group}", values, TUPLES[group])
+	overloads["plain"] = [""]
+	requests = []
+	for module, groups in tables.items():
+		if module not in FAMILIES or not isinstance(groups, dict) or not groups:
+			raise ValueError(f"expected a nonempty reviewed module table, got {module!r}")
+		for group, names in groups.items():
+			label = f"{module}.{group}"
+			if group not in FAMILIES[module]:
+				raise ValueError(f"unsupported overload group {label}")
+			if group not in overloads:
+				raise ValueError(f"{label}: missing overloads.{group}")
+			for name in entries(label, names, FAMILIES[module][group].split()):
+				for types in overloads[group]:
+					requests.append((module, "llvm." + name, types.split()))
+	if not requests:
+		raise ValueError("no intrinsic families selected")
+	return requests
+
+
+def library_path(config):
+	libdir = subprocess.check_output([config, "--libdir"], text=True).strip()
+	return Path(libdir) / ("libLLVM.dylib" if sys.platform == "darwin" else "libLLVM.so")
+
+
+def signatures(path, library=None, config="llvm-config"):
+	requests = selection(path)
+	library = library or library_path(config)
+	lib = c.CDLL(str(library))
+	ptr = c.c_void_p
+	uint = c.c_uint
+	size = c.c_size_t
+
+	def bind(name, result, *args):
+		fn = getattr(lib, "LLVM" + name)
+		fn.argtypes = args
+		fn.restype = result
+		return fn
+
+	version = [uint() for _ in VERSION]
+	out = c.POINTER(uint)
+	bind("GetVersion", None, out, out, out)(*version)
+	actual = tuple(part.value for part in version)
+	if actual != VERSION:
+		raise ValueError(f"{library}: expected LLVM 22.1.8, found {'.'.join(map(str, actual))}")
+
+	lookup = bind("LookupIntrinsicID", uint, c.c_char_p, size)
+	overloaded = bind("IntrinsicIsOverloaded", c.c_int, uint)
+	declare = bind("GetIntrinsicDeclaration", ptr, ptr, uint, c.POINTER(ptr), size)
+	name_of = bind("GetValueName2", ptr, ptr, c.POINTER(size))
+	value_type = bind("GlobalGetValueType", ptr, ptr)
+	print_type = bind("PrintTypeToString", ptr, ptr)
+	dispose_message = bind("DisposeMessage", None, ptr)
+	dispose_module = bind("DisposeModule", None, ptr)
+	dispose_context = bind("ContextDispose", None, ptr)
+
+	# Preflight the entire batch before constructing even its first declaration.
+	ids = {}
+	for _, name, types in requests:
+		if name in ids:
+			continue
+		key = name.encode("ascii")
+		ident = lookup(key, len(key))
+		if not ident or bool(overloaded(ident)) != bool(types):
+			raise ValueError(f"{name}: unknown intrinsic or unexpected overload status")
+		ids[name] = ident
+
+	with ExitStack() as resources:
+		context = bind("ContextCreate", ptr)()
+		resources.callback(dispose_context, context)
+		integer = bind("IntTypeInContext", ptr, ptr, uint)
+		types = {f"i{n}": integer(context, n) for n in (8, 16, 32, 64, 128)}
+		types["f32"] = bind("FloatTypeInContext", ptr, ptr)(context)
+		types["f64"] = bind("DoubleTypeInContext", ptr, ptr)(context)
+		types["p0"] = bind("PointerTypeInContext", ptr, ptr, uint)(context, 0)
+		module = bind("ModuleCreateWithNameInContext", ptr, c.c_char_p, ptr)(b"bindings", context)
+		resources.callback(dispose_module, module)
+
+		rows = []
+		for category, name, args in requests:
+			params = (ptr * len(args))(*(types[t] for t in args))
+			value = declare(module, ids[name], params, len(args))
+			length = size()
+			raw = name_of(value, length)
+			symbol = c.string_at(raw, length.value).decode("ascii")
+			if symbol != ".".join([name, *args]):
+				raise ValueError(f"{name} {args}: unexpected symbol {symbol}")
+			message = print_type(value_type(value))
+			try:
+				signature = c.string_at(message).decode("ascii")
+			finally:
+				dispose_message(message)
+			rows.append((category, symbol, signature))
+		return rows
+
+
+def main():
+	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument("--selection", type=Path, default=ROOT / "tools/selection.toml")
+	parser.add_argument("--llvm-config", default="llvm-config")
+	parser.add_argument("--library")
+	args = parser.parse_args()
+	try:
+		rows = signatures(args.selection, args.library, args.llvm_config)
+		output = ROOT / "build/signatures.tsv"
+		output.parent.mkdir(exist_ok=True)
+		output.write_bytes("".join("\t".join(row) + "\n" for row in rows).encode("ascii"))
+	except (OSError, ValueError, AttributeError, subprocess.CalledProcessError) as error:
+		parser.exit(1, f"generate: {error}\n")
+
+
+if __name__ == "__main__":
+	main()
