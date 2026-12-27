@@ -36,6 +36,14 @@
       ["double", {}],
       ["float", {"__CHAR_BIT__": "8", "__SIZEOF_FLOAT__": "8"}]
     ],
+    "nullable": {
+      "kind": "AttributedType", "type": {"qualType": "const char * _Nullable"}, "inner": [
+        {"kind": "PointerType", "type": {"qualType": "const char *"}, "inner": [
+          {"kind": "QualType", "qualifiers": "const", "type": {"qualType": "const char"},
+           "inner": [{"kind": "BuiltinType", "type": {"qualType": "char"}}]}
+        ]}
+      ]
+    },
     "missing_convention": {
       "kind": "FunctionProtoType", "type": {"qualType": "void (volatile char)"},
       "inner": [

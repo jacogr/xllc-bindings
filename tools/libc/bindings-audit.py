@@ -76,14 +76,13 @@ def type_tree(node, macros):
 				# Unknown and non-C conventions require independent ABI review.
 				tree["review"] = "missing or unsupported calling convention"
 	elif kind == "AttributedType":
-		# Darwin annotates the comparator address. Accept only a single
-		# nullability qualifier on an otherwise unchanged pointer spelling.
-		marker = re.search(r" (_Nonnull|_Nullable|_Null_unspecified)\b", spelling or "")
+		# Nested pointers can already carry their own markers. Remove just
+		# the annotation whose deletion reproduces the single original view.
 		views = [type_tree(child, macros) for child in children]
-		if (marker and len(views) == 1 and callback_pointer(views[0]) and
-				spelling[:marker.start()] + spelling[marker.end():] == views[0]["spelling"]):
-			# Retain the qualifier without inferring an XLLC borrow.
-			tree["nullability"] = marker[1]
+		markers = [m for m in re.finditer(r" (_Nonnull|_Nullable|_Null_unspecified)\b", spelling or "")
+			if len(views) == 1 and spelling[:m.start()] + spelling[m.end():] == views[0]["spelling"]]
+		if len(markers) == 1 and qualified_type(views[0], parameter=True)[0].get("kind") == "PointerType":
+			tree["nullability"] = markers[0][1]
 			tree["inner"] = views[0]
 		else:
 			# Calling convention attributes may carry both original and adjusted types.
@@ -507,43 +506,50 @@ def suggestions(report, types, addresses, expected, declarations, contracts):
 	return rows
 
 
-def qualified_type(node):
+def qualified_type(node, identity=handle, *, parameter=False):
 	"""Find the type and read-only access at a single pointer depth."""
 	readonly = False
 	while "nullability" in node or node.get("kind") in ("ElaboratedType", "ParenType", "TypedefType", "QualType"):
-		if handle(node):
+		if identity(node):
 			# Preserve the public identity for independent inspect comparison.
 			break
-		# Qualifiers on a typedef apply to the aliased slot.
+		# Only a parameter's outer restrict describes the call rather than
+		# a pointee. Never drop a second qualifier at an accessed depth.
+		restrict = (parameter and node.get("kind") == "QualType"
+			and node.get("qualifiers") in (["restrict"], ["__restrict"])
+			and node.get("inner", {}).get("kind") == "PointerType")
+		if "review" in node and not restrict:
+			return {}, False
 		readonly |= "const" in node.get("qualifiers", [])
 		node = node.get("inner", {})
 	return node, readonly
 
 
-def source_matches(node, inspected):
+def source_matches(node, inspected, identity=handle, *, parameter=False):
 	"""Compare each access level independently of the renderer and LLVM's opaque pointers."""
-	node, _ = qualified_type(node)
+	node, _ = qualified_type(node, identity, parameter=parameter)
+	name = identity(node)
+	if name:
+		return inspected.get("kind") == "named" and inspected.get("name") == name
+	if "review" in node:
+		return False
 	if node.get("kind") == "PointerType":
 		# Inspect stores read-only access on the pointer, Clang on the pointee.
 		if inspected.get("kind") != "pointer":
 			# A scalar of pointer width does not preserve the source contract.
 			return False
-		inner, access = qualified_type(node["inner"])
+		inner, access = qualified_type(node["inner"], identity)
 		if access != inspected.get("readonly", False):
 			# Lowering alone cannot detect misplaced or missing read-only access.
 			return False
-		identity = handle(inner)
-		if identity:
-			# Equal pointer depth does not make different opaque handles compatible.
-			return inspected.get("element", {}).get("name") == identity
-		if inner.get("spelling") == "void":
+		if inner.get("kind") == "BuiltinType" and inner.get("spelling") == "void":
 			# Untyped storage cannot acquire an invented element.
 			return "element" not in inspected
-		return source_matches(inner, inspected.get("element", {}))
+		return source_matches(inner, inspected.get("element", {}), identity)
 	if node.get("kind") == "FunctionProtoType":
 		# Inspect the actual function node, independently of the rendered spelling.
 		return (inspected.get("kind") == "function" and node.get("cc") == "cdecl"
-			and not node["variadic"] and "review" not in node and prototype_matches(node, inspected))
+			and not node["variadic"] and "review" not in node and prototype_matches(node, inspected, identity))
 	if node.get("kind") != "BuiltinType":
 		# Unknown records require separate source checks.
 		return False
@@ -555,13 +561,14 @@ def source_matches(node, inspected):
 	return inspected.get("spelling") == expected
 
 
-def prototype_matches(tree, item):
+def prototype_matches(tree, item, identity=handle):
 	"""Check result, fixed arguments, access modes and the variadic boundary."""
 	args = item["parameters"]
 	# A generated C draft must never introduce result ownership either.
-	return (not item.get("owned") and tree["variadic"] == item["variadic"] and source_matches(tree["result"], item["return"])
+	return (not item.get("owned") and tree["variadic"] == item["variadic"]
+		and source_matches(tree["result"], item["return"], identity)
 		and len(tree["parameters"]) == len(args) and all(arg["mode"] == "ordinary"
-			and source_matches(node, arg["type"]) for node, arg in zip(tree["parameters"], args)))
+			and source_matches(node, arg["type"], identity, parameter=True) for node, arg in zip(tree["parameters"], args)))
 
 
 def abi_declaration(ir, symbol):

@@ -13,6 +13,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 
 from typing import NamedTuple
 
@@ -417,51 +418,111 @@ def check_stream_ownership(functions, driver, env, link, work):
 	subprocess.run([app, bitcode, work, work / "absent"], check=True, timeout=10)
 
 
+def source_exceptions():
+	"""Contracts that cannot be inferred by matching public C types."""
+	# Legacy raw buffers and vectors, including formatted I/O.
+	names = {"getenv", "realpath", "mkstemp", "mkdtemp", "printf", "puts", "dprintf", "rename",
+		"sscanf", "execvp", "unlink", "readlink", "rmdir", "link", "access"}
+	# Erased socket families, fixed arrays and decayed argument vectors.
+	names.update(("bind", "connect", "accept", "getsockname", "getpeername", "sendto", "recvfrom",
+		"getnameinfo", "socketpair", "posix_spawn", "posix_spawnp", "futimens", "utimensat"))
+	# Inspect represents ptr (ptr) as nested pointers without a callable signature.
+	names.add("pthread_create")
+	# Loader handles stand for void *, directory entries expose borrowed bytes.
+	names.update(("dlopen", "dlsym", "dlclose", "readdir"))
+	if sys.platform == "linux":
+		# Opaque transformation descriptors and a decayed timeval array.
+		names.update(("wctrans", "towctrans", "utimes"))
+	else:
+		# Darwin clockid_t is an enum, not a builtin integer type.
+		names.update(("clock_gettime", "clock_getres"))
+	return names
+
+
 def check_source_types(abi, functions, reviewed, clang):
-	"""Compare ordinary declarations with one native Clang type batch."""
+	"""Recover every active prototype in one native Clang batch."""
 	audit = runpy.run_path("tools/libc/bindings-audit.py")
+	start = time.perf_counter()
 	source = Path("tests/libc/native/readonly.c").read_text()
+	symbols = {}
+	for header, declarations in reviewed.items():
+		if declarations and f"<{header}>" not in source:
+			source += f"#include <{header}>\n"
+		for public, physical in declarations.items():
+			# errno_location is only an XLLC name. scanf and friends have public C names.
+			name = physical[1:] if (header, public) == ("errno.h", "errno_location") else public
+			if name in symbols:
+				sys.exit(f"native_c_bindings: duplicate C probe {name}")
+			symbols[name] = physical[1:]
+	if set(symbols.values()) != functions.keys() or len(symbols) != len(functions):
+		sys.exit("native_c_bindings: prototype inventory differs from inspected functions")
 
 	def compile_c(text, *args):
 		return subprocess.run([*clang, *binding_sdk_flags(), "-std=c11", "-fno-builtin", *args, "-x", "c", "-"],
 			input=text, text=True, stdout=subprocess.PIPE, check=True, timeout=30)
 
-	# Reuse the native qualifier probe for the whole family, including new declarations.
 	macros = dict(re.findall(r"^#define (\w+) (.*)$", compile_c(source, "-E", "-dM").stdout, re.M))
-	headers = ("string.h", "strings.h", "wchar.h", "wctype.h", "stdio.h", "stdlib.h", "inttypes.h",
-		"math.h", "sys/mman.h", "arpa/inet.h", "fcntl.h", "unistd.h")
-	# Raw pointer APIs and platform identities have separate checks where C cannot supply the policy.
-	exceptions = {"strerror", "getenv", "realpath", "mkstemp", "mkdtemp", "printf", "puts", "dprintf",
-		"rename", "sscanf", "execvp", "unlink", "readlink", "rmdir", "link", "access", "_exit",
-		"mbsinit", "mbrlen", "mbrtowc", "wcrtomb", "mbsrtowcs", "wcsrtombs"}
-	if sys.platform == "linux":
-		exceptions.update(("wctrans", "towctrans"))
-	symbols = {name: physical[1:] for header in headers for name, physical in reviewed[header].items()
-		if name not in exceptions}
-	searches = {"memchr", "strchr", "strrchr", "strpbrk", "strstr", "index", "rindex",
-		"wcschr", "wcsrchr", "wcspbrk", "wcsstr", "wmemchr"}
+	records = json.loads(Path("tests/libc/fixtures/layouts.json").read_text())["records"]
+	tags = {spec["tag"]: "%" + key for key, spec in records.items() if "tag" in spec}
+	typedefs = {spec["typedef"]: "%" + key for key, spec in records.items() if "typedef" in spec}
+	# The stat probe checks its own platform layout. pthread_t has a platform-dependent alias.
+	tags["stat"] = "%Stat"
+	typedefs["pthread_t"] = "%Pthread"
+	used = set()
+
+	def identity(node):
+		# Never infer a public identity from the underlying representation of a typedef.
+		name = node.get("name")
+		mapped = audit["handle"](node)
+		if node.get("kind") == "RecordType" and node.get("spelling") == f"struct {name}":
+			mapped = tags.get(name)
+		elif node.get("kind") == "TypedefType" and "review" not in node and name not in audit["HANDLES"]:
+			mapped = typedefs.get(name)
+		if mapped:
+			used.add(mapped)
+		return mapped
+
+	exceptions = source_exceptions()
+	protected = {"memchr", "strchr", "strrchr", "strpbrk", "strstr", "index", "rindex",
+		"wcschr", "wcsrchr", "wcspbrk", "wcsstr", "wmemchr", "dlerror", "strerror",
+		"setlocale", "localeconv", "gmtime", "localtime"}
 	numbers = set(itertools.chain.from_iterable(abi["END_POINTERS"].values())).union(abi["WIDE_NUMBERS"])
+	direct = named = 0
 	for name, tree in audit["recover_types"](compile_c, source, symbols, macros).items():
 		if tree.get("kind") != "FunctionProtoType" or "review" in tree:
 			sys.exit(f"native_c_bindings: unresolved {name} prototype: {tree}")
+		if name in exceptions:
+			continue
 		item = functions[symbols[name]]
-		if name in searches:
-			# A returned alias cannot grant write access to the first argument.
-			tree = dict(tree, result=tree["parameters"][0])
+		# Require XLLC's stronger protection before comparing the actual C pointees.
+		if name in protected:
+			if not item["return"].get("readonly"):
+				sys.exit(f"native_c_bindings: writable borrowed result of {name}")
+			item = item | {"return": dict(item["return"], readonly=False)}
 		elif name in numbers:
-			# The caller writes an end pointer which borrows the protected input.
-			first, end, *rest = tree["parameters"]
-			# Some headers qualify the writable outer slot with restrict.
-			end, _ = audit["qualified_type"](end)
-			tree = dict(tree, parameters=[first, dict(end, inner=first), *rest])
+			first, end, *rest = item["parameters"]
+			element = end["type"].get("element", {})
+			if not element.get("readonly"):
+				sys.exit(f"native_c_bindings: writable borrowed end pointer of {name}")
+			slot = dict(end["type"], element=dict(element, readonly=False))
+			item = dict(item, parameters=[first, dict(end, type=slot), *rest])
 		# Ownership is checked independently. Compare only the underlying value types here.
-		if name in ("fopen", "malloc", "calloc"):
+		if name in ("fopen", "malloc", "calloc", "opendir"):
 			item = dict(item, owned=False)
-		if name in ("fclose", "free"):
+		if name in ("fclose", "free", "closedir"):
 			release, = item["parameters"]
 			item = dict(item, parameters=[dict(release, mode="ordinary")])
-		if not audit["prototype_matches"](tree, item):
+		used.clear()
+		if not audit["prototype_matches"](tree, item, identity):
 			sys.exit(f"native_c_bindings: changed {name} access or mode for {tree['spelling']}")
+		if used:
+			named += 1
+		else:
+			direct += 1
+	if exceptions - symbols.keys():
+		sys.exit(f"native_c_bindings: stale exceptions {exceptions - symbols.keys()}")
+	print(f"Native prototypes: {len(symbols)} active, {direct} direct, {named} named, "
+		f"{len(exceptions)} exceptions in {time.perf_counter() - start:.3f}s")
 
 
 def check_rejections(result, path, expected):
