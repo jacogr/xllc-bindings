@@ -252,10 +252,21 @@ IMMEDIATES = {
 def modules(rows):
 	"""Render the selected scalar overloads in their original order."""
 	output = {}
+	overflow = False
 	for category, symbol, signature in rows:
 		lines = output.setdefault(category, [HEADER])
 		result, params = signature.removesuffix(")").split(" (")
 		family = symbol.split(".")[1]
+		if ".with.overflow." in symbol:
+			# Keep the C API signature authoritative even when adding source labels.
+			width = symbol.rsplit(".", 1)[1]
+			expected = f"{{ {width}, i1 }} ({width}, {width})"
+			if category != "arithmetic" or width not in TUPLES["integer"] or signature != expected:
+				raise ValueError(f"{symbol}: unexpected overflow signature {signature}")
+			if not overflow:
+				lines.insert(1, "%Overflow = &alias<T> { value: T, overflow: i1 }\n")
+				overflow = True
+			result = f"%Overflow({width})"
 		if family in ("memcpy", "memmove"):
 			# The C API exposes opaque pointers for both destination and source.
 			if not params.startswith("ptr, ptr,"):
