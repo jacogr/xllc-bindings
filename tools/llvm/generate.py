@@ -4,6 +4,7 @@
 """Resolve the reviewed intrinsic selection using the LLVM C API."""
 
 import argparse
+from collections import defaultdict
 from contextlib import ExitStack
 import ctypes as c
 from pathlib import Path
@@ -11,8 +12,10 @@ import subprocess
 import sys
 import tomllib
 
+import inventory
+
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = (22, 1, 8)
+VERSION = tuple(map(int, inventory.VERSION.split(".")))
 
 # LLVMGetIntrinsicDeclaration trusts the number and order of independent types.
 # Keep the safety boundary independent of the editable selection.
@@ -53,7 +56,9 @@ def entries(label, values, allowed):
 	return values
 
 
-def selection(path):
+def selection(path, shapes=None):
+	if shapes is None:
+		shapes = inventory.load()
 	with path.open("rb") as source:
 		tables = tomllib.load(source)
 	overloads = tables.pop("overloads", {})
@@ -75,11 +80,82 @@ def selection(path):
 			if group not in overloads:
 				raise ValueError(f"{label}: missing overloads.{group}")
 			for name in entries(label, names, FAMILIES[module][group].split()):
+				family = "llvm." + name
+				if family not in shapes:
+					raise ValueError(f"{family}: missing inventory entry")
 				for types in overloads[group]:
-					requests.append((module, "llvm." + name, types.split()))
+					args = types.split()
+					validate(family, shapes[family], args)
+					requests.append((module, family, args))
 	if not requests:
 		raise ValueError("no intrinsic families selected")
 	return requests
+
+
+# Structural equality does not imply semantic eligibility.
+RESTRICTIONS = {
+	"llvm.memcpy.inline": "length must be constant",
+	"llvm.memset.inline": "length must be constant",
+	"llvm.expect": "review the expected-value operand",
+}
+SCALARS = {
+	"int": TUPLES["integer"],
+	"float": TUPLES["float"],
+	"ptr": {"p0"},
+}
+
+
+def validate(name, shape, args):
+	if len(args) != len(shape.slots):
+		raise ValueError(f"{name}: expected {len(shape.slots)} independent types, got {len(args)}")
+	for index, (category, arg) in enumerate(zip(shape.slots, args)):
+		if category not in SCALARS:
+			raise ValueError(f"{name}: unsupported slot {index} ({category})")
+		if arg not in SCALARS[category]:
+			raise ValueError(f"{name}: slot {index} expects {category}, got {arg}")
+	if name == "llvm.bswap" and args[0] not in TUPLES["even_bytes"]:
+		raise ValueError(f"{name}: width must be a multiple of 16 bits")
+	if name in RESTRICTIONS:
+		raise ValueError(f"{name}: {RESTRICTIONS[name]}")
+
+
+def suggestions(path):
+	shapes = inventory.load()
+	selected = {name for _, name, _ in selection(path, shapes)}
+	groups = defaultdict(set)
+	for module in FAMILIES.values():
+		for group, names in module.items():
+			for family in selected.intersection("llvm." + name for name in names.split()):
+				groups[shapes[family]].add(group)
+
+	siblings = defaultdict(list)
+	skipped = defaultdict(list)
+	for name, shape in sorted(shapes.items()):
+		if name in selected:
+			continue
+		if name == "llvm.bswap":
+			reason = "requires even_bytes, not arbitrary integer widths"
+		elif name in RESTRICTIONS:
+			reason = RESTRICTIONS[name]
+		elif shape in groups:
+			siblings[", ".join(sorted(groups[shape]))].append(name)
+			continue
+		else:
+			unsupported = [slot for slot in shape.slots if slot not in SCALARS]
+			if unsupported:
+				reason = "unsupported slots " + ", ".join(unsupported)
+			elif "metadata" in shape.parameters:
+				reason = "metadata operands"
+			else:
+				reason = "no reviewed signature including immediates"
+		skipped[reason].append(name)
+
+	yield f"{len(shapes)} families, {len(selected)} selected. Structural matches only. Review semantics and widths."
+	for group, names in sorted(siblings.items()):
+		yield f"[{group}] " + " ".join(names)
+	for reason, names in sorted(skipped.items()):
+		examples = " ".join(names[:3]) + (" ..." if len(names) > 3 else "")
+		yield f"Skipped {len(names)} ({reason}): {examples}"
 
 
 def library_path(config):
@@ -106,7 +182,7 @@ def signatures(path, library=None, config="llvm-config"):
 	bind("GetVersion", None, out, out, out)(*version)
 	actual = tuple(part.value for part in version)
 	if actual != VERSION:
-		raise ValueError(f"{library}: expected LLVM 22.1.8, found {'.'.join(map(str, actual))}")
+		raise ValueError(f"{library}: expected LLVM {inventory.VERSION}, found {'.'.join(map(str, actual))}")
 
 	lookup = bind("LookupIntrinsicID", uint, c.c_char_p, size)
 	overloaded = bind("IntrinsicIsOverloaded", c.c_int, uint)
@@ -193,13 +269,19 @@ def modules(rows):
 
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
-	parser.add_argument("--verify", action="store_true", help="compare generated modules without writing")
+	mode = parser.add_mutually_exclusive_group()
+	mode.add_argument("--suggest", action="store_true", help="list structural siblings without loading LLVM")
+	mode.add_argument("--verify", action="store_true", help="compare generated modules without writing")
 	parser.add_argument("--selection", type=Path, default=Path(__file__).with_name("selection.toml"))
 	parser.add_argument("--output-dir", type=Path, default=ROOT / "bindings/llvm")
 	parser.add_argument("--llvm-config", default="llvm-config")
 	parser.add_argument("--library")
 	args = parser.parse_args()
 	try:
+		if args.suggest:
+			for line in suggestions(args.selection):
+				print(line)
+			return
 		rows = signatures(args.selection, args.library, args.llvm_config)
 		files = modules(rows)
 		if args.verify:

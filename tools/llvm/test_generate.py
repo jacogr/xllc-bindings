@@ -7,8 +7,10 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from generate import ROOT, signatures
+import inventory
+from generate import ROOT, signatures, suggestions, validate
 
 
 class GeneratorTests(unittest.TestCase):
@@ -57,6 +59,58 @@ plain = ["trap"]
 				self.path.write_text(text)
 				with self.assertRaisesRegex(ValueError, reason):
 					signatures(self.path, self.path.parent / "missing-libLLVM")
+
+	def test_inventory(self):
+		shapes = inventory.load()
+		self.assertEqual(shapes["llvm.va_start"].slots, ("ptr",))
+		self.assertEqual(shapes["llvm.sadd.with.overflow"], inventory.Shape(
+			("int",), ("arg0", "mask(0)"), ("match(0)", "match(0)")))
+		self.assertEqual(shapes["llvm.memcpy"], inventory.Shape(
+			("ptr", "ptr", "int"), (), ("arg0", "arg1", "arg2", "imm:i1")))
+		self.assertEqual(shapes["llvm.masked.gather"].slots, ("vector", "ptrvector(0)"))
+		self.assertEqual(shapes["llvm.vector.deinterleave2"].results, ("nth2(0)", "nth2(0)"))
+
+	def test_inventory_header(self):
+		data = inventory.PATH.read_text()
+		for malformed in (data.replace(inventory.VERSION, "21.0.0"), data.rsplit("\n", 2)[0]):
+			self.path.write_text(malformed)
+			with self.assertRaisesRegex(ValueError, "inventory"):
+				inventory.load(self.path)
+
+	def test_inventory_preflight(self):
+		self.path.write_text('[overloads]\ncopy = ["p0 p0 i64"]\n[memory]\ncopy = ["memcpy"]')
+		shapes = inventory.load()
+		for slots, reason in [
+			(("ptr", "int"), "expected 2 independent"),
+			(("ptr", "int", "ptr"), "slot 1 expects int"),
+			(("ptr", "ptr", "any"), "unsupported slot"),
+		]:
+			shapes["llvm.memcpy"] = shapes["llvm.memcpy"]._replace(slots=slots)
+			with self.subTest(slots=slots), patch("inventory.load", return_value=shapes):
+				with self.assertRaisesRegex(ValueError, reason):
+					signatures(self.path, self.path.parent / "missing-libLLVM")
+
+	def test_suggestions(self):
+		self.path.write_text('[overloads]\nfloat = ["f32"]\n[math]\nfloat = ["sqrt"]')
+		before = self.path.read_bytes()
+		report = list(suggestions(self.path))
+		self.assertEqual(report, list(suggestions(self.path)))
+		self.assertEqual(self.path.read_bytes(), before)
+		self.assertTrue(report[1].startswith("[float] "))
+		self.assertIn("llvm.cos", report[1].split())
+		self.assertNotIn("llvm.sqrt", report[1].split())
+		self.assertNotIn("llvm.pow", report[1].split())
+		self.assertTrue(any("ptrvector" in line for line in report))
+
+	def test_extra_restrictions(self):
+		report = list(suggestions(Path(__file__).with_name("selection.toml")))
+		self.assertTrue(any("length must be constant" in line and "llvm.memcpy.inline" in line for line in report))
+		self.assertFalse(any("llvm.memcpy.inline" in line for line in report if line.startswith("[")))
+		with self.assertRaisesRegex(ValueError, "multiple of 16"):
+			validate("llvm.bswap", inventory.load()["llvm.bswap"], ["i8"])
+		name = "llvm.memcpy.inline"
+		with self.assertRaisesRegex(ValueError, "length must be constant"):
+			validate(name, inventory.load()[name], ["p0", "p0", "i64"])
 
 
 if __name__ == "__main__":

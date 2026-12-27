@@ -86,6 +86,58 @@ before requesting declarations. It reads each symbol and function type from
 LLVM, omitting version-dependent attributes. The sample tests check repeated
 generation and reject invalid inputs without constructing declarations.
 
+## Refreshing the optional TableGen inventory
+
+Ordinary generation reads [inventory.tsv](../../tools/llvm/inventory.tsv).
+Only inventory maintainers need the LLVM 22.1.8 development headers,
+`llvm-config` and `llvm-tblgen`. Use a matching installation on `PATH` or
+set `LLVM_CONFIG` to its absolute path. The default TableGen binary comes
+from `llvm-config --bindir`. Override it with `LLVM_TBLGEN` if needed.
+
+```sh
+make -f tools/llvm/Makefile inventory
+make -f tools/llvm/Makefile verify-inventory
+git diff -- tools/llvm/inventory.tsv
+```
+
+The first command runs `llvm-tblgen --dump-json` on
+[Intrinsics.td](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.8/llvm/include/llvm/IR/Intrinsics.td)
+and replaces only the inventory. The second repeats extraction and compares
+bytes without writing. Both check the tool versions. Review changes in names,
+slot order and dependencies. Filtering out records with a target prefix
+currently gives 520 families, matching the prototype. That count describes
+the input and does not set a selection target.
+
+Each row lists the LLVM name, overload slots, results and parameters.
+A dash means an empty list. Slots follow `TypeInfo.ACTys` in order, including
+both pointers in `memcpy`. The first occurrence of a slot is `arg0`, `arg1`
+and so on. `match(0)` reuses slot zero. `mask(0)` is an i1 or matching vector
+of i1, so a scalar overflow pair still needs just one overload type.
+`element` and `nthN` describe dependent vector element and subdivision types.
+Gather and scatter consume an additional `ptrvector(0)` slot constrained by
+the first vector. `imm:` marks TableGen immediate arguments.
+
+### Reviewing siblings
+
+```sh
+make -f tools/llvm/Makefile suggest
+```
+
+This read-only report needs only Python. It groups unselected families
+that match a selected signature, including dependent types and immediate
+positions. For example, `llvm.cos` matches the unary floating-point group.
+Skipped categories include sample names. TableGen cannot establish every
+semantic restriction. The report flags inline memory operations whose
+length must be constant even though the recorded shapes match ordinary
+memory operations.
+
+Suggestions never extend the selection. Review widths, operands, target
+and runtime requirements before changing the family and tuple allowlists
+in [generate.py](../../tools/llvm/generate.py) and the selection together.
+The generator checks the recorded LLVM version and family count, selected
+slot counts and categories, and reviewed restrictions before loading
+libLLVM. The existing `bswap` policy still excludes i8.
+
 ## Testing the LLVM modules
 
 Use Make, Python 3.11+ (standard library), a verified

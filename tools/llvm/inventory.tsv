@@ -1,0 +1,524 @@
+# Copyright (c) 2026 xllc contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# LLVM 22.1.8 families 520
+family	slots	results	parameters
+llvm.abs	int	arg0	match(0) imm:i1
+llvm.acos	float	arg0	match(0)
+llvm.addressofreturnaddress	ptr	arg0	-
+llvm.adjust.trampoline	-	ptr	ptr
+llvm.alloc.token.id	int	arg0	metadata
+llvm.allow.runtime.check	-	i1	metadata
+llvm.allow.sanitize.address	-	i1	-
+llvm.allow.sanitize.hwaddress	-	i1	-
+llvm.allow.sanitize.memory	-	i1	-
+llvm.allow.sanitize.thread	-	i1	-
+llvm.allow.ubsan.check	-	i1	imm:i8
+llvm.annotation	int ptr	arg0	match(0) arg1 match(1) i32
+llvm.arithmetic.fence	float	arg0	match(0)
+llvm.asan.check.memaccess	-	-	ptr imm:i32
+llvm.asin	float	arg0	match(0)
+llvm.assume	-	-	i1
+llvm.atan	float	arg0	match(0)
+llvm.atan2	float	arg0	match(0) match(0)
+llvm.bitreverse	int	arg0	match(0)
+llvm.bswap	int	arg0	match(0)
+llvm.call.preallocated.arg	-	ptr	token imm:i32
+llvm.call.preallocated.setup	-	token	imm:i32
+llvm.call.preallocated.teardown	-	-	token
+llvm.callbr.landingpad	any	arg0	match(0)
+llvm.canonicalize	float	arg0	match(0)
+llvm.ceil	float	arg0	match(0)
+llvm.clear_cache	-	-	ptr ptr
+llvm.clmul	int	arg0	match(0) match(0)
+llvm.codeview.annotation	-	-	metadata
+llvm.convert.from.fp16	float	arg0	i16
+llvm.convert.to.fp16	float	i16	arg0
+llvm.copysign	float	arg0	match(0) match(0)
+llvm.coro.align	int	arg0	-
+llvm.coro.alloc	-	i1	token
+llvm.coro.alloca.alloc	int	token	arg0 i32
+llvm.coro.alloca.free	-	-	token
+llvm.coro.alloca.get	-	ptr	token
+llvm.coro.async.context.alloc	-	ptr	ptr ptr
+llvm.coro.async.context.dealloc	-	-	ptr
+llvm.coro.async.resume	-	ptr	-
+llvm.coro.async.size.replace	-	-	ptr ptr
+llvm.coro.await.suspend.bool	-	i1	ptr ptr ptr
+llvm.coro.await.suspend.handle	-	-	ptr ptr ptr
+llvm.coro.await.suspend.void	-	-	ptr ptr ptr
+llvm.coro.begin	-	ptr	token ptr
+llvm.coro.begin.custom.abi	-	ptr	token ptr i32
+llvm.coro.destroy	-	-	ptr
+llvm.coro.done	-	i1	ptr
+llvm.coro.end	-	-	ptr i1 token
+llvm.coro.end.async	-	-	ptr i1 vararg
+llvm.coro.end.results	-	token	vararg
+llvm.coro.frame	-	ptr	-
+llvm.coro.free	-	ptr	token ptr
+llvm.coro.id	-	token	i32 ptr ptr ptr
+llvm.coro.id.async	-	token	i32 i32 i32 ptr
+llvm.coro.id.retcon	-	token	i32 i32 ptr ptr ptr ptr
+llvm.coro.id.retcon.once	-	token	i32 i32 ptr ptr ptr ptr
+llvm.coro.is_in_ramp	-	i1	-
+llvm.coro.noop	-	ptr	-
+llvm.coro.prepare.async	-	ptr	ptr
+llvm.coro.prepare.retcon	-	ptr	ptr
+llvm.coro.promise	-	ptr	ptr i32 i1
+llvm.coro.resume	-	-	ptr
+llvm.coro.save	-	token	ptr
+llvm.coro.size	int	arg0	-
+llvm.coro.subfn.addr	-	ptr	ptr i8
+llvm.coro.suspend	-	i8	token i1
+llvm.coro.suspend.async	any	arg0	i32 ptr ptr vararg
+llvm.coro.suspend.retcon	any	arg0	vararg
+llvm.cos	float	arg0	match(0)
+llvm.cosh	float	arg0	match(0)
+llvm.ctlz	int	arg0	match(0) imm:i1
+llvm.ctpop	int	arg0	match(0)
+llvm.cttz	int	arg0	match(0) imm:i1
+llvm.dbg.assign	-	-	metadata metadata metadata metadata metadata metadata
+llvm.dbg.declare	-	-	metadata metadata metadata
+llvm.dbg.label	-	-	metadata
+llvm.dbg.value	-	-	metadata metadata metadata
+llvm.debugtrap	-	-	-
+llvm.donothing	-	-	-
+llvm.eh.dwarf.cfa	-	ptr	i32
+llvm.eh.exceptioncode	-	i32	token
+llvm.eh.exceptionpointer	ptr	arg0	token
+llvm.eh.recoverfp	-	ptr	ptr ptr
+llvm.eh.return.i32	-	-	i32 ptr
+llvm.eh.return.i64	-	-	i64 ptr
+llvm.eh.sjlj.callsite	-	-	imm:i32
+llvm.eh.sjlj.functioncontext	-	-	ptr
+llvm.eh.sjlj.longjmp	-	-	ptr
+llvm.eh.sjlj.lsda	-	ptr	-
+llvm.eh.sjlj.setjmp	-	i32	ptr
+llvm.eh.sjlj.setup.dispatch	-	-	-
+llvm.eh.typeid.for	ptr	i32	arg0
+llvm.eh.unwind.init	-	-	-
+llvm.exp	float	arg0	match(0)
+llvm.exp10	float	arg0	match(0)
+llvm.exp2	float	arg0	match(0)
+llvm.expect	int	arg0	match(0) match(0)
+llvm.expect.with.probability	int	arg0	match(0) match(0) imm:double
+llvm.experimental.constrained.acos	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.asin	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.atan	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.atan2	float	arg0	match(0) match(0) metadata metadata
+llvm.experimental.constrained.ceil	float	arg0	match(0) metadata
+llvm.experimental.constrained.cos	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.cosh	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.exp	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.exp2	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.fadd	float	arg0	match(0) match(0) metadata metadata
+llvm.experimental.constrained.fcmp	float	mask(0)	arg0 match(0) metadata metadata
+llvm.experimental.constrained.fcmps	float	mask(0)	arg0 match(0) metadata metadata
+llvm.experimental.constrained.fdiv	float	arg0	match(0) match(0) metadata metadata
+llvm.experimental.constrained.floor	float	arg0	match(0) metadata
+llvm.experimental.constrained.fma	float	arg0	match(0) match(0) match(0) metadata metadata
+llvm.experimental.constrained.fmul	float	arg0	match(0) match(0) metadata metadata
+llvm.experimental.constrained.fmuladd	float	arg0	match(0) match(0) match(0) metadata metadata
+llvm.experimental.constrained.fpext	float float	arg0	arg1 metadata
+llvm.experimental.constrained.fptosi	int float	arg0	arg1 metadata
+llvm.experimental.constrained.fptoui	int float	arg0	arg1 metadata
+llvm.experimental.constrained.fptrunc	float float	arg0	arg1 metadata metadata
+llvm.experimental.constrained.frem	float	arg0	match(0) match(0) metadata metadata
+llvm.experimental.constrained.fsub	float	arg0	match(0) match(0) metadata metadata
+llvm.experimental.constrained.ldexp	float int	arg0	match(0) arg1 metadata metadata
+llvm.experimental.constrained.llrint	int float	arg0	arg1 metadata metadata
+llvm.experimental.constrained.llround	int float	arg0	arg1 metadata
+llvm.experimental.constrained.log	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.log10	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.log2	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.lrint	int float	arg0	arg1 metadata metadata
+llvm.experimental.constrained.lround	int float	arg0	arg1 metadata
+llvm.experimental.constrained.maximum	float	arg0	match(0) match(0) metadata
+llvm.experimental.constrained.maxnum	float	arg0	match(0) match(0) metadata
+llvm.experimental.constrained.minimum	float	arg0	match(0) match(0) metadata
+llvm.experimental.constrained.minnum	float	arg0	match(0) match(0) metadata
+llvm.experimental.constrained.nearbyint	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.pow	float	arg0	match(0) match(0) metadata metadata
+llvm.experimental.constrained.powi	float	arg0	match(0) i32 metadata metadata
+llvm.experimental.constrained.rint	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.round	float	arg0	match(0) metadata
+llvm.experimental.constrained.roundeven	float	arg0	match(0) metadata
+llvm.experimental.constrained.sin	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.sinh	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.sitofp	float int	arg0	arg1 metadata metadata
+llvm.experimental.constrained.sqrt	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.tan	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.tanh	float	arg0	match(0) metadata metadata
+llvm.experimental.constrained.trunc	float	arg0	match(0) metadata
+llvm.experimental.constrained.uitofp	float int	arg0	arg1 metadata metadata
+llvm.experimental.convergence.anchor	-	token	-
+llvm.experimental.convergence.entry	-	token	-
+llvm.experimental.convergence.loop	-	token	-
+llvm.experimental.cttz.elts	int vector	arg0	arg1 imm:i1
+llvm.experimental.deoptimize	any	arg0	vararg
+llvm.experimental.gc.get.pointer.base	ptr ptr	arg0	arg1
+llvm.experimental.gc.get.pointer.offset	ptr	i64	arg0
+llvm.experimental.gc.relocate	any	arg0	token imm:i32 imm:i32
+llvm.experimental.gc.result	any	arg0	token
+llvm.experimental.gc.statepoint	ptr	token	imm:i64 imm:i32 arg0 imm:i32 imm:i32 vararg
+llvm.experimental.get.vector.length	int	i32	arg0 imm:i32 imm:i1
+llvm.experimental.guard	-	-	i1 vararg
+llvm.experimental.memset.pattern	ptr any int	-	arg0 arg1 arg2 imm:i1
+llvm.experimental.noalias.scope.decl	-	-	metadata
+llvm.experimental.patchpoint	any	arg0	imm:i64 imm:i32 ptr imm:i32 vararg
+llvm.experimental.patchpoint.void	-	-	imm:i64 imm:i32 ptr imm:i32 vararg
+llvm.experimental.stackmap	-	-	imm:i64 imm:i32 vararg
+llvm.experimental.vector.compress	vector	arg0	match(0) mask(0) match(0)
+llvm.experimental.vector.extract.last.active	vector	element(0)	arg0 mask(0) element(0)
+llvm.experimental.vector.histogram.add	vector int	-	arg0 arg1 mask(0)
+llvm.experimental.vector.histogram.uadd.sat	vector int	-	arg0 arg1 mask(0)
+llvm.experimental.vector.histogram.umax	vector int	-	arg0 arg1 mask(0)
+llvm.experimental.vector.histogram.umin	vector int	-	arg0 arg1 mask(0)
+llvm.experimental.vector.match	vector vector	mask(0)	arg0 arg1 mask(0)
+llvm.experimental.vp.reverse	vector	arg0	match(0) mask(0) i32
+llvm.experimental.vp.splice	vector	arg0	match(0) match(0) imm:i32 mask(0) i32 i32
+llvm.experimental.vp.strided.load	vector ptr int	arg0	arg1 arg2 mask(0) i32
+llvm.experimental.vp.strided.store	vector ptr int	-	arg0 arg1 arg2 mask(0) i32
+llvm.experimental.widenable.condition	-	i1	-
+llvm.fabs	float	arg0	match(0)
+llvm.fake.use	-	-	vararg
+llvm.floor	float	arg0	match(0)
+llvm.fma	float	arg0	match(0) match(0) match(0)
+llvm.fmuladd	float	arg0	match(0) match(0) match(0)
+llvm.fptosi.sat	int float	arg0	arg1
+llvm.fptoui.sat	int float	arg0	arg1
+llvm.fptrunc.round	float float	arg0	arg1 metadata
+llvm.frameaddress	ptr	arg0	imm:i32
+llvm.frexp	float int	arg0 arg1	match(0)
+llvm.fshl	int	arg0	match(0) match(0) match(0)
+llvm.fshr	int	arg0	match(0) match(0) match(0)
+llvm.gcread	-	ptr	ptr ptr
+llvm.gcroot	-	-	ptr ptr
+llvm.gcwrite	-	-	ptr ptr ptr
+llvm.get.active.lane.mask	vector int	arg0	arg1 match(1)
+llvm.get.dynamic.area.offset	int	arg0	-
+llvm.get.fpenv	int	arg0	-
+llvm.get.fpmode	int	arg0	-
+llvm.get.rounding	-	i32	-
+llvm.hwasan.check.memaccess	-	-	ptr ptr imm:i32
+llvm.hwasan.check.memaccess.fixedshadow	-	-	ptr imm:i32 imm:i64
+llvm.hwasan.check.memaccess.shortgranules	-	-	ptr ptr imm:i32
+llvm.hwasan.check.memaccess.shortgranules.fixedshadow	-	-	ptr imm:i32 imm:i64
+llvm.icall.branch.funnel	-	-	vararg
+llvm.init.trampoline	-	-	ptr ptr ptr
+llvm.instrprof.callsite	-	-	ptr i64 i32 i32 ptr
+llvm.instrprof.cover	-	-	ptr i64 i32 i32
+llvm.instrprof.increment	-	-	ptr i64 i32 i32
+llvm.instrprof.increment.step	-	-	ptr i64 i32 i32 i64
+llvm.instrprof.mcdc.parameters	-	-	ptr i64 i32
+llvm.instrprof.mcdc.tvbitmap.update	-	-	ptr i64 i32 ptr
+llvm.instrprof.timestamp	-	-	ptr i64 i32 i32
+llvm.instrprof.value.profile	-	-	ptr i64 i64 i32 i32
+llvm.invariant.end	ptr	-	ptr imm:i64 arg0
+llvm.invariant.start	ptr	ptr	imm:i64 arg0
+llvm.is.constant	any	i1	arg0
+llvm.is.fpclass	float	mask(0)	arg0 imm:i32
+llvm.launder.invariant.group	ptr	arg0	match(0)
+llvm.ldexp	float int	arg0	match(0) arg1
+llvm.lifetime.end	ptr	-	arg0
+llvm.lifetime.start	ptr	-	arg0
+llvm.llrint	int float	arg0	arg1
+llvm.llround	int float	arg0	arg1
+llvm.load.relative	int	ptr	ptr arg0
+llvm.localaddress	-	ptr	-
+llvm.localescape	-	-	vararg
+llvm.localrecover	-	ptr	ptr ptr imm:i32
+llvm.log	float	arg0	match(0)
+llvm.log10	float	arg0	match(0)
+llvm.log2	float	arg0	match(0)
+llvm.loop.decrement	int	i1	arg0
+llvm.loop.decrement.reg	int	arg0	match(0) match(0)
+llvm.loop.dependence.raw.mask	vector	arg0	ptr ptr imm:i64
+llvm.loop.dependence.war.mask	vector	arg0	ptr ptr imm:i64
+llvm.lrint	int float	arg0	arg1
+llvm.lround	int float	arg0	arg1
+llvm.masked.compressstore	vector	-	arg0 ptr mask(0)
+llvm.masked.expandload	vector	arg0	ptr mask(0) match(0)
+llvm.masked.gather	vector ptrvector(0)	arg0	arg1 mask(0) match(0)
+llvm.masked.load	vector ptr	arg0	arg1 mask(0) match(0)
+llvm.masked.scatter	vector ptrvector(0)	-	arg0 arg1 mask(0)
+llvm.masked.store	vector ptr	-	arg0 arg1 mask(0)
+llvm.matrix.column.major.load	vector int	arg0	ptr arg1 imm:i1 imm:i32 imm:i32
+llvm.matrix.column.major.store	vector int	-	arg0 ptr arg1 imm:i1 imm:i32 imm:i32
+llvm.matrix.multiply	vector vector vector	arg0	arg1 arg2 imm:i32 imm:i32 imm:i32
+llvm.matrix.transpose	vector	arg0	match(0) imm:i32 imm:i32
+llvm.maximum	float	arg0	match(0) match(0)
+llvm.maximumnum	float	arg0	match(0) match(0)
+llvm.maxnum	float	arg0	match(0) match(0)
+llvm.memcpy	ptr ptr int	-	arg0 arg1 arg2 imm:i1
+llvm.memcpy.element.unordered.atomic	ptr ptr int	-	arg0 arg1 arg2 imm:i32
+llvm.memcpy.inline	ptr ptr int	-	arg0 arg1 arg2 imm:i1
+llvm.memmove	ptr ptr int	-	arg0 arg1 arg2 imm:i1
+llvm.memmove.element.unordered.atomic	ptr ptr int	-	arg0 arg1 arg2 imm:i32
+llvm.memset	ptr int	-	arg0 i8 arg1 imm:i1
+llvm.memset.element.unordered.atomic	ptr int	-	arg0 i8 arg1 imm:i32
+llvm.memset.inline	ptr int	-	arg0 i8 arg1 imm:i1
+llvm.minimum	float	arg0	match(0) match(0)
+llvm.minimumnum	float	arg0	match(0) match(0)
+llvm.minnum	float	arg0	match(0) match(0)
+llvm.modf	float	match(0) match(0)	arg0
+llvm.nearbyint	float	arg0	match(0)
+llvm.objc.arc.annotation.bottomup.bbend	-	-	ptr ptr
+llvm.objc.arc.annotation.bottomup.bbstart	-	-	ptr ptr
+llvm.objc.arc.annotation.topdown.bbend	-	-	ptr ptr
+llvm.objc.arc.annotation.topdown.bbstart	-	-	ptr ptr
+llvm.objc.autorelease	-	ptr	ptr
+llvm.objc.autoreleasePoolPop	-	-	ptr
+llvm.objc.autoreleasePoolPush	-	ptr	-
+llvm.objc.autoreleaseReturnValue	-	ptr	ptr
+llvm.objc.claimAutoreleasedReturnValue	-	ptr	ptr
+llvm.objc.clang.arc.noop.use	-	-	vararg
+llvm.objc.clang.arc.use	-	-	vararg
+llvm.objc.copyWeak	-	-	ptr ptr
+llvm.objc.destroyWeak	-	-	ptr
+llvm.objc.initWeak	-	ptr	ptr ptr
+llvm.objc.loadWeak	-	ptr	ptr
+llvm.objc.loadWeakRetained	-	ptr	ptr
+llvm.objc.moveWeak	-	-	ptr ptr
+llvm.objc.release	-	-	ptr
+llvm.objc.retain	-	ptr	ptr
+llvm.objc.retain.autorelease	-	ptr	ptr
+llvm.objc.retainAutorelease	-	ptr	ptr
+llvm.objc.retainAutoreleaseReturnValue	-	ptr	ptr
+llvm.objc.retainAutoreleasedReturnValue	-	ptr	ptr
+llvm.objc.retainBlock	-	ptr	ptr
+llvm.objc.retainedObject	-	ptr	ptr
+llvm.objc.storeStrong	-	-	ptr ptr
+llvm.objc.storeWeak	-	ptr	ptr ptr
+llvm.objc.sync.enter	-	i32	ptr
+llvm.objc.sync.exit	-	i32	ptr
+llvm.objc.unretainedObject	-	ptr	ptr
+llvm.objc.unretainedPointer	-	ptr	ptr
+llvm.objc.unsafeClaimAutoreleasedReturnValue	-	ptr	ptr
+llvm.objectsize	int ptr	arg0	arg1 imm:i1 imm:i1 imm:i1
+llvm.pcmarker	-	-	i32
+llvm.pow	float	arg0	match(0) match(0)
+llvm.powi	float int	arg0	match(0) arg1
+llvm.prefetch	ptr	-	arg0 imm:i32 imm:i32 imm:i32
+llvm.preserve.array.access.index	ptr ptr	arg0	arg1 imm:i32 imm:i32
+llvm.preserve.static.offset	-	ptr	ptr
+llvm.preserve.struct.access.index	ptr ptr	arg0	arg1 imm:i32 imm:i32
+llvm.preserve.union.access.index	ptr ptr	arg0	arg1 imm:i32
+llvm.protected.field.ptr	ptr	arg0	match(0) i64 imm:i1
+llvm.pseudoprobe	-	-	i64 i64 i32 i64
+llvm.ptr.annotation	ptr ptr	arg0	match(0) arg1 match(1) i32 match(1)
+llvm.ptrauth.auth	-	i64	i64 imm:i32 i64
+llvm.ptrauth.blend	-	i64	i64 i64
+llvm.ptrauth.resign	-	i64	i64 imm:i32 i64 imm:i32 i64
+llvm.ptrauth.sign	-	i64	i64 imm:i32 i64
+llvm.ptrauth.sign.generic	-	i64	i64 i64
+llvm.ptrauth.strip	-	i64	i64 imm:i32
+llvm.ptrmask	any int	arg0	match(0) arg1
+llvm.public.type.test	-	i1	ptr metadata
+llvm.read_register	int	arg0	metadata
+llvm.read_volatile_register	int	arg0	metadata
+llvm.readcyclecounter	-	i64	-
+llvm.readsteadycounter	-	i64	-
+llvm.reloc.none	-	-	metadata
+llvm.reset.fpenv	-	-	-
+llvm.reset.fpmode	-	-	-
+llvm.returnaddress	-	ptr	imm:i32
+llvm.rint	float	arg0	match(0)
+llvm.round	float	arg0	match(0)
+llvm.roundeven	float	arg0	match(0)
+llvm.sadd.sat	int	arg0	match(0) match(0)
+llvm.sadd.with.overflow	int	arg0 mask(0)	match(0) match(0)
+llvm.scmp	int int	arg0	arg1 match(1)
+llvm.sdiv.fix	int	arg0	match(0) match(0) imm:i32
+llvm.sdiv.fix.sat	int	arg0	match(0) match(0) imm:i32
+llvm.seh.scope.begin	-	-	-
+llvm.seh.scope.end	-	-	-
+llvm.seh.try.begin	-	-	-
+llvm.seh.try.end	-	-	-
+llvm.set.fpenv	int	-	arg0
+llvm.set.fpmode	int	-	arg0
+llvm.set.loop.iterations	int	-	arg0
+llvm.set.rounding	-	-	i32
+llvm.sideeffect	-	-	-
+llvm.sin	float	arg0	match(0)
+llvm.sincos	float	match(0) match(0)	arg0
+llvm.sincospi	float	match(0) match(0)	arg0
+llvm.sinh	float	arg0	match(0)
+llvm.smax	int	arg0	match(0) match(0)
+llvm.smin	int	arg0	match(0) match(0)
+llvm.smul.fix	int	arg0	match(0) match(0) imm:i32
+llvm.smul.fix.sat	int	arg0	match(0) match(0) imm:i32
+llvm.smul.with.overflow	int	arg0 mask(0)	match(0) match(0)
+llvm.sponentry	ptr	arg0	-
+llvm.sqrt	float	arg0	match(0)
+llvm.ssa.copy	any	arg0	match(0)
+llvm.sshl.sat	int	arg0	match(0) match(0)
+llvm.ssub.sat	int	arg0	match(0) match(0)
+llvm.ssub.with.overflow	int	arg0 mask(0)	match(0) match(0)
+llvm.stackaddress	ptr	arg0	-
+llvm.stackguard	-	ptr	-
+llvm.stackprotector	-	-	ptr ptr
+llvm.stackrestore	ptr	-	arg0
+llvm.stacksave	ptr	arg0	-
+llvm.start.loop.iterations	int	arg0	match(0)
+llvm.stepvector	vector	arg0	-
+llvm.strip.invariant.group	ptr	arg0	match(0)
+llvm.swift.async.context.addr	-	ptr	-
+llvm.tan	float	arg0	match(0)
+llvm.tanh	float	arg0	match(0)
+llvm.test.set.loop.iterations	int	i1	arg0
+llvm.test.start.loop.iterations	int	arg0 i1	match(0)
+llvm.thread.pointer	ptr	arg0	-
+llvm.threadlocal.address	ptr	arg0	match(0)
+llvm.trap	-	-	-
+llvm.trunc	float	arg0	match(0)
+llvm.type.checked.load	-	ptr i1	ptr i32 metadata
+llvm.type.checked.load.relative	-	ptr i1	ptr i32 metadata
+llvm.type.test	-	i1	ptr metadata
+llvm.uadd.sat	int	arg0	match(0) match(0)
+llvm.uadd.with.overflow	int	arg0 mask(0)	match(0) match(0)
+llvm.ubsantrap	-	-	imm:i8
+llvm.ucmp	int int	arg0	arg1 match(1)
+llvm.udiv.fix	int	arg0	match(0) match(0) imm:i32
+llvm.udiv.fix.sat	int	arg0	match(0) match(0) imm:i32
+llvm.umax	int	arg0	match(0) match(0)
+llvm.umin	int	arg0	match(0) match(0)
+llvm.umul.fix	int	arg0	match(0) match(0) imm:i32
+llvm.umul.fix.sat	int	arg0	match(0) match(0) imm:i32
+llvm.umul.with.overflow	int	arg0 mask(0)	match(0) match(0)
+llvm.ushl.sat	int	arg0	match(0) match(0)
+llvm.usub.sat	int	arg0	match(0) match(0)
+llvm.usub.with.overflow	int	arg0 mask(0)	match(0) match(0)
+llvm.va_copy	ptr	-	arg0 match(0)
+llvm.va_end	ptr	-	arg0
+llvm.va_start	ptr	-	arg0
+llvm.var.annotation	ptr ptr	-	arg0 arg1 match(1) i32 match(1)
+llvm.vector.deinterleave2	vector	nth2(0) nth2(0)	arg0
+llvm.vector.deinterleave3	vector	nth3(0) nth3(0) nth3(0)	arg0
+llvm.vector.deinterleave4	vector	nth4(0) nth4(0) nth4(0) nth4(0)	arg0
+llvm.vector.deinterleave5	vector	nth5(0) nth5(0) nth5(0) nth5(0) nth5(0)	arg0
+llvm.vector.deinterleave6	vector	nth6(0) nth6(0) nth6(0) nth6(0) nth6(0) nth6(0)	arg0
+llvm.vector.deinterleave7	vector	nth7(0) nth7(0) nth7(0) nth7(0) nth7(0) nth7(0) nth7(0)	arg0
+llvm.vector.deinterleave8	vector	nth8(0) nth8(0) nth8(0) nth8(0) nth8(0) nth8(0) nth8(0) nth8(0)	arg0
+llvm.vector.extract	vector vector	arg0	arg1 imm:i64
+llvm.vector.insert	vector vector	arg0	match(0) arg1 imm:i64
+llvm.vector.interleave2	vector	arg0	nth2(0) nth2(0)
+llvm.vector.interleave3	vector	arg0	nth3(0) nth3(0) nth3(0)
+llvm.vector.interleave4	vector	arg0	nth4(0) nth4(0) nth4(0) nth4(0)
+llvm.vector.interleave5	vector	arg0	nth5(0) nth5(0) nth5(0) nth5(0) nth5(0)
+llvm.vector.interleave6	vector	arg0	nth6(0) nth6(0) nth6(0) nth6(0) nth6(0) nth6(0)
+llvm.vector.interleave7	vector	arg0	nth7(0) nth7(0) nth7(0) nth7(0) nth7(0) nth7(0) nth7(0)
+llvm.vector.interleave8	vector	arg0	nth8(0) nth8(0) nth8(0) nth8(0) nth8(0) nth8(0) nth8(0) nth8(0)
+llvm.vector.partial.reduce.add	vector vector	match(0)	arg0 arg1
+llvm.vector.partial.reduce.fadd	float float	match(0)	arg0 arg1
+llvm.vector.reduce.add	vector	element(0)	arg0
+llvm.vector.reduce.and	vector	element(0)	arg0
+llvm.vector.reduce.fadd	vector	element(0)	element(0) arg0
+llvm.vector.reduce.fmax	vector	element(0)	arg0
+llvm.vector.reduce.fmaximum	vector	element(0)	arg0
+llvm.vector.reduce.fmin	vector	element(0)	arg0
+llvm.vector.reduce.fminimum	vector	element(0)	arg0
+llvm.vector.reduce.fmul	vector	element(0)	element(0) arg0
+llvm.vector.reduce.mul	vector	element(0)	arg0
+llvm.vector.reduce.or	vector	element(0)	arg0
+llvm.vector.reduce.smax	vector	element(0)	arg0
+llvm.vector.reduce.smin	vector	element(0)	arg0
+llvm.vector.reduce.umax	vector	element(0)	arg0
+llvm.vector.reduce.umin	vector	element(0)	arg0
+llvm.vector.reduce.xor	vector	element(0)	arg0
+llvm.vector.reverse	vector	arg0	match(0)
+llvm.vector.splice.left	vector	arg0	match(0) match(0) imm:i32
+llvm.vector.splice.right	vector	arg0	match(0) match(0) imm:i32
+llvm.vp.abs	vector	arg0	match(0) i1 mask(0) i32
+llvm.vp.add	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.and	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.ashr	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.bitreverse	vector	arg0	match(0) mask(0) i32
+llvm.vp.bswap	vector	arg0	match(0) mask(0) i32
+llvm.vp.ceil	vector	arg0	match(0) mask(0) i32
+llvm.vp.copysign	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.ctlz	vector	arg0	match(0) imm:i1 mask(0) i32
+llvm.vp.ctpop	vector	arg0	match(0) mask(0) i32
+llvm.vp.cttz	vector	arg0	match(0) imm:i1 mask(0) i32
+llvm.vp.cttz.elts	int vector	arg0	arg1 imm:i1 mask(1) i32
+llvm.vp.fabs	vector	arg0	match(0) mask(0) i32
+llvm.vp.fadd	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.fcmp	vector	mask(0)	arg0 match(0) metadata mask(0) i32
+llvm.vp.fdiv	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.floor	vector	arg0	match(0) mask(0) i32
+llvm.vp.fma	vector	arg0	match(0) match(0) match(0) mask(0) i32
+llvm.vp.fmul	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.fmuladd	vector	arg0	match(0) match(0) match(0) mask(0) i32
+llvm.vp.fneg	vector	arg0	match(0) mask(0) i32
+llvm.vp.fpext	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.fptosi	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.fptoui	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.fptrunc	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.frem	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.fshl	vector	arg0	match(0) match(0) match(0) mask(0) i32
+llvm.vp.fshr	vector	arg0	match(0) match(0) match(0) mask(0) i32
+llvm.vp.fsub	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.gather	vector ptrvector(0)	arg0	arg1 mask(0) i32
+llvm.vp.icmp	vector	mask(0)	arg0 match(0) metadata mask(0) i32
+llvm.vp.inttoptr	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.is.fpclass	vector	mask(0)	arg0 imm:i32 mask(0) i32
+llvm.vp.llrint	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.load	vector ptr	arg0	arg1 mask(0) i32
+llvm.vp.load.ff	vector ptr	arg0 i32	arg1 mask(0) i32
+llvm.vp.lrint	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.lshr	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.maximum	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.maxnum	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.merge	vector	arg0	mask(0) match(0) match(0) i32
+llvm.vp.minimum	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.minnum	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.mul	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.nearbyint	vector	arg0	match(0) mask(0) i32
+llvm.vp.or	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.ptrtoint	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.reduce.add	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.and	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.fadd	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.fmax	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.fmaximum	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.fmin	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.fminimum	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.fmul	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.mul	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.or	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.smax	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.smin	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.umax	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.umin	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.reduce.xor	vector	element(0)	element(0) arg0 mask(0) i32
+llvm.vp.rint	vector	arg0	match(0) mask(0) i32
+llvm.vp.round	vector	arg0	match(0) mask(0) i32
+llvm.vp.roundeven	vector	arg0	match(0) mask(0) i32
+llvm.vp.roundtozero	vector	arg0	match(0) mask(0) i32
+llvm.vp.sadd.sat	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.scatter	vector ptrvector(0)	-	arg0 arg1 mask(0) i32
+llvm.vp.sdiv	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.select	vector	arg0	mask(0) match(0) match(0) i32
+llvm.vp.sext	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.shl	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.sitofp	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.smax	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.smin	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.sqrt	vector	arg0	match(0) mask(0) i32
+llvm.vp.srem	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.ssub.sat	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.store	vector ptr	-	arg0 arg1 mask(0) i32
+llvm.vp.sub	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.trunc	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.uadd.sat	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.udiv	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.uitofp	vector vector	arg0	arg1 mask(0) i32
+llvm.vp.umax	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.umin	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.urem	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.usub.sat	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.xor	vector	arg0	match(0) match(0) mask(0) i32
+llvm.vp.zext	vector vector	arg0	arg1 mask(0) i32
+llvm.vscale	int	arg0	-
+llvm.write_register	int	-	metadata arg0
+llvm.xray.customevent	-	-	ptr i64
+llvm.xray.typedevent	-	-	i64 ptr i64
