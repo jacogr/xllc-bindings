@@ -21,7 +21,7 @@ build = Path("build/libc")
 llvm = Path(os.environ.get("LLVM_BIN", ""))
 catalogue = runpy.run_path("tools/libc/bindings.py")
 driver = catalogue["XLLC"]
-directory = catalogue["ROOT"] / "bindings"
+directory = catalogue["LIBC"]
 
 
 def binding_args():

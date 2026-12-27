@@ -5,14 +5,22 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # XLLC bindings
 
-Add one unnamed root to your [XLLC](https://github.com/jacogr/xllc/) command
-with `-I bindings`. Use the absolute path to this directory from another
-checkout. Consumers use the committed declarations and the matching target
-runtime. No generators or browser tooling are required for native programs.
+Use one checkout for the [XLLC](https://github.com/jacogr/xllc/) bindings.
+Pass the directories you need with `-I`. From another checkout use absolute
+paths. Consumers need only the committed declarations and the matching
+target runtime.
+
+| Family | Import root | Example import |
+| --- | --- | --- |
+| C and POSIX | `-I bindings/libc` | `<stdio.h>`, `<sys/stat.h>` |
+| LLVM | `-I llvm=bindings/llvm` | `<llvm:bit>` |
+| Web | `-I web=bindings/web` | `<web:dom>` |
+
+For example, save this native program as `main.xlls`.
 
 ```llvm
 &import <stdio.h> { @puts }
-&import <llvm/bit> { @llvm.ctpop.i64 }
+&import <llvm:bit> { @llvm.ctpop.i64 }
 
 define i32 @main() {
     @puts(&z"Hello")
@@ -22,9 +30,16 @@ define i32 @main() {
 }
 ```
 
-Save as `main.xlls` and run `xllc build main.xlls -I bindings -o hello`.
-The program prints Hello and exits with status 3. Web applications import
-`<web/dom>` and ship [runtime/web.js](runtime/web.js) from the same revision.
+```sh
+xllc build main.xlls -I bindings/libc -I llvm=bindings/llvm -o hello
+```
+
+The program prints Hello and exits with status 3. To use one common root,
+pass `-I bindings` and change the imports to `<libc/stdio.h>` and `<llvm/bit>`.
+To keep `<stdio.h>` alongside `<llvm/bit>`, pass `-I bindings/libc -I bindings`.
+
+Web applications ship [runtime/web.js](runtime/web.js) from the same
+revision. The common root also supports `<web/dom>`.
 
 ## Family guides and checks
 
