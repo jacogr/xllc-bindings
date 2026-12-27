@@ -105,5 +105,8 @@ Review the family choices separately because all handles lower to i32.
 Edit [typed-base.xlls](typed-base.xlls) for borrowed events, slice length
 checks and pending request helpers. Commit the generated `bindings/web/typed.xlls`
 and `bindings/web/typed/*.xlls` alongside the generator. Each operation
-provider imports its own raw declarations. Keep unrelated families separate
+provider imports its raw declarations and the shared typed base using
+quoted file-relative paths. The base imports `"handles.xlls"` the same way.
+This keeps internal dependencies independent of the consumer's choice of
+`-I bindings` or `-I web=bindings/web`. Keep unrelated families separate
 because XLLC includes every definition in an imported source.

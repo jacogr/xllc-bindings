@@ -53,12 +53,31 @@ for name in arity:
 # Compile all raw declarations and every wrapper, including unused families.
 if not typed:
     sys.exit("Missing typed providers")
+
+
+def compile_object(source, search_root):
+    subprocess.run([compiler, "build", source, "-I", search_root, "--target=wasm32-unknown-unknown",
+                    "--emit=obj", "--clang-arg=-Werror", "-o", source.with_suffix(".o")], check=True)
+
+
+# Each invocation has exactly one root. An unnamed fallback would hide
+# dependencies that still assume the caller's import spelling.
+def check_named(source):
+    named = Path("build/web") / ("named-" + source.name)
+    named.write_text(source.read_text().replace("&import <web/", "&import <web:"))
+    compile_object(named, "web=bindings/web")
+
+
 for name, providers in (("catalogue", imports), ("typed-catalogue", typed)):
     source = Path("build/web") / f"{name}.xlls"
     source.write_text("; Copyright (c) 2026 xllc contributors\n; SPDX-License-Identifier: MIT OR Apache-2.0\n"
                       + "\n".join(providers) + "\n")
-    subprocess.run([compiler, "build", source, "-I", "bindings", "--target=wasm32-unknown-unknown",
-                    "--emit=obj", "--clang-arg=-Werror", "-o", source.with_suffix(".o")], check=True)
+    compile_object(source, root)
+    check_named(source)
+
+# The consumer already built the common-root example. Exercise its typed
+# DOM calls and transitive handle release with only the web root as well.
+check_named(Path("examples/web/app.xlls"))
 Path("build/web/consumer/build/catalogue.json").write_text(json.dumps(arity))
 
 # These must fail during XLLC expansion, before LLVM can erase pointer types.
