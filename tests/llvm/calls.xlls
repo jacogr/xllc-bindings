@@ -1,0 +1,43 @@
+; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+&import <llvm/bit> { @llvm.ctpop.i64 }
+&import <llvm/math> { @llvm.fabs.f64 }
+&import <llvm/arithmetic> { @llvm.sadd.sat.i8, @llvm.sadd.with.overflow.i8 }
+&import <llvm/memory> { @llvm.memcpy.p0.p0.i64, @llvm.memmove.p0.p0.i32, @llvm.memset.p0.i64 }
+
+; Exercise ordinary shorthand calls across three modules.
+&test "population count, absolute value and saturation" {
+	%bits = @llvm.ctpop.i64(42)
+	&try icmp eq i64 %bits, 3
+	%absolute = @llvm.fabs.f64(-2.0)
+	&try fcmp oeq double %absolute, 2.0
+	%saturated = @llvm.sadd.sat.i8(127, 1)
+	&try icmp eq i8 %saturated, 127
+}
+
+; The literal result carries the wrapped sum and its signed overflow bit.
+&test "native overflow pair" {
+	%pair = call { i8, i1 } @llvm.sadd.with.overflow.i8(i8 127, i8 1)
+	%sum = extractvalue { i8, i1 } %pair, 0
+	%overflow = extractvalue { i8, i1 } %pair, 1
+	&try icmp eq i8 %sum, -128
+	&try %overflow
+}
+
+; Copy from a typed read-only source.
+define internal void @copy(ptr(i8) %dst, ptr(&const i8) %src) {
+	@llvm.memcpy.p0.p0.i64(%dst, %src, 1, false)
+	&ret
+}
+
+; Each operation must reach the caller's slot independently.
+&test "typed memory operands" {
+	~byte: i8 = 0
+	@llvm.memset.p0.i64(&addr(~byte), 1, 1, false)
+	&try icmp eq i8 ~byte, 1
+	@copy(&addr(~byte), &z"*")
+	&try icmp eq i8 ~byte, 42
+	@llvm.memmove.p0.p0.i32(&addr(~byte), &z"A", 1, false)
+	&try icmp eq i8 ~byte, 65
+}

@@ -12,3 +12,13 @@ generate:
 .PHONY: test-generator
 test-generator:
 	LLVM_CONFIG="$(LLVM_CONFIG)" LIBLLVM="$(LIBLLVM)" $(PYTHON) tools/llvm/test_generate.py
+
+XLLC ?= xllc
+
+.PHONY: verify test
+verify:
+	$(PYTHON) tools/llvm/generate.py --llvm-config "$(LLVM_CONFIG)" --library "$(LIBLLVM)" --verify
+
+test:
+	"$(XLLC)" test tests/llvm/calls.xlls -I bindings
+	$(PYTHON) tests/llvm/check.py "$(XLLC)"
