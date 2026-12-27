@@ -1,0 +1,57 @@
+; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+&import <web/typed> { %WebElement, %WebContext2D, @web.release_element }
+&import <web/typed/dom> {
+	@web.query_selector, @web.set_text, @web.create_element, @web.append_child, @web.set_attribute
+}
+&import <web/typed/canvas> { @web.context_2d, @web.set_fill_style, @web.clear_rect, @web.fill_rect }
+&import <web/typed/css> { @web.toggle_class }
+&import <web/typed/events> { @web.on_click }
+
+@label = internal global %WebElement zeroinitializer
+@context = internal global %WebContext2D zeroinitializer
+
+; Keep the label, drawing context and subscription for the page lifetime.
+define void @start() {
+	%output = @web.query_selector(&"output")
+	store %WebElement %output, ptr @label
+	%canvas = @web.query_selector(&"canvas")
+	%ctx = @web.context_2d(%canvas)
+	@web.release_element(%canvas)
+	&if icmp eq i32 %ctx/id, 0 {
+		@web.set_text(%output, &"Canvas unavailable")
+		ret void
+	}
+	store %WebContext2D %ctx, ptr @context
+	@web.set_fill_style(%ctx, &"#006c68")
+
+	%parent = @web.query_selector(&"#controls")
+	%button = @web.create_element(&"button")
+	@web.set_text(%button, &"Move")
+	@web.set_attribute(%button, &"aria-controls", &"marker")
+	%listener = @web.on_click(%button, 1)
+	@web.append_child(%parent, %button)
+	@web.release_element(%button)
+	@web.release_element(%parent)
+	@web.set_text(%output, &"Ready")
+	ret void
+}
+
+; Alternate the marker and its label on each button press.
+define void @click(i32 %token) {
+	&if icmp ne i32 %token, 1 { ret void }
+	%canvas: %WebContext2D = load %WebContext2D, ptr @context
+	%output: %WebElement = load %WebElement, ptr @label
+	%left = @web.toggle_class(%output, &"left")
+
+	@web.clear_rect(%canvas, 0.0, 0.0, 240.0, 64.0)
+	&if icmp ne i32 %left, 0 {
+		@web.set_text(%output, &"\E2\86\90 Left")
+		@web.fill_rect(%canvas, 8.0, 8.0, 48.0, 48.0)
+	} &else {
+		@web.set_text(%output, &"Right \E2\86\92")
+		@web.fill_rect(%canvas, 184.0, 8.0, 48.0, 48.0)
+	}
+	ret void
+}
