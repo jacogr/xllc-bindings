@@ -12,7 +12,7 @@ define internal i32 @stream(ptr(&const i8) %path) {
 	&ret -2
 }
 
-; The raw directory pointer has the same lifetime as the typed file handle.
+; Directory and file handles have distinct types and the same close obligation.
 define internal i32 @directory(ptr(&const i8) %path) {
 	&if %dir = @opendir(%path) {
 		&ret @closedir(%dir)

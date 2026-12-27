@@ -30,7 +30,7 @@ The [maintained disk bindings](../../bindings/libc) cover the compiler's libc an
 | [strings.h](../../bindings/libc/strings.h.xlls) | ffs, strcasecmp, strncasecmp and the legacy bcmp, bcopy, bzero, index, rindex |
 | [stdio.h](../../bindings/libc/stdio.h.xlls) | printf, fprintf, snprintf, puts, dprintf, fopen, fread, fwrite, fgets, fputs, fgetc, fputc, feof, clearerr, ferror, fclose, tmpfile, fileno, fseek, ftell, rewind, fflush, rename, scanf, fscanf, sscanf |
 | [unistd.h](../../bindings/libc/unistd.h.xlls) | read, write, getpid, getppid, fork, dup, dup2, close, execvp, _exit, fsync, unlink, readlink, rmdir, link, lseek, access |
-| [dirent.h](../../bindings/libc/dirent.h.xlls) | opendir, fdopendir, dirfd, readdir, rewinddir, telldir, seekdir, closedir |
+| [dirent.h](../../bindings/libc/dirent.h.xlls) | %DIR, opendir, fdopendir, dirfd, readdir, rewinddir, telldir, seekdir, closedir |
 | [fcntl.h](../../bindings/libc/fcntl.h.xlls) | open, fcntl, access modes and descriptor flags |
 | [sys/stat.h](../../bindings/libc/sys/stat.h.xlls) | stat, %Stat.mode, S_IFMT, S_IFDIR, S_IFREG, futimens, utimensat |
 | [spawn.h](../../bindings/libc/spawn.h.xlls) | posix_spawn, posix_spawnp, %SpawnAttr and %SpawnFileActions initialization and destruction, addclose, adddup2 |
@@ -194,7 +194,8 @@ uses this combination before reopening the file without a mode argument.
 Use `@getpid()` and `@getppid()` for process and parent IDs. Prefer
 `@waitpid` with a specific child ID when another caller may also own children.
 `@wait` can collect any child. Both accept null when no status is needed.
-Otherwise pass a writable `i32` slot and read it only after a positive result.
+Otherwise pass a `ptr(i32)` to a writable status slot. Read the slot only after
+a positive result.
 With `&WNOHANG`, zero means no requested status is available yet. A stopped
 or continued child still needs a terminal wait. The [process library](https://github.com/jacogr/xllc/blob/90db590a8dc4c9e4901aefcc2077b3e47feba2b3/src/lib/process.xlls)
 decodes terminal statuses and retries interrupted waits.
@@ -427,11 +428,14 @@ Import `&WEOF` from `<wctype.h>`.
 
 ### Directory streams
 
-`@opendir` returns `&owned(failure = null) ptr`. Only the successful branch
+Directory streams use the opaque `%DIR` type. A `ptr(%FILE)` cannot stand in for
+a `ptr(%DIR)` when borrowing or closing a directory stream.
+
+`@opendir` returns `&owned(failure = null) ptr(%DIR)`. Only the successful branch
 owns the directory stream. Call `@closedir` exactly once and check its `i32`
 status separately. A close error still consumes the stream. A successful
-`@fdopendir` takes ownership of its descriptor. Check its result manually
-and pass a non-null stream to `@closedir`. On failure the caller keeps the descriptor.
+`@fdopendir` returns `ptr(%DIR)` and takes ownership of its descriptor.
+Check its result manually and pass a non-null stream to `@closedir`. On failure the caller keeps the descriptor.
 `@dirfd` borrows the descriptor. Leave closing and repositioning to the stream.
 
 Clear errno before `@readdir` to distinguish a null result at end of directory

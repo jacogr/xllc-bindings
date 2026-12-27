@@ -256,7 +256,7 @@ On all three targets `ftell` returns a signed 64-bit `long`. The byte operations
 [LC3](https://github.com/jacogr/xllc-bindings-libc/issues/15) annotates
 `fopen` and `opendir` with a null failure sentinel. The existing native
 header probes still check the direct pointer ABI and integer close results.
-The source checks require `ptr(%FILE)` for streams, `ptr` for directories
+The source checks require `ptr(%FILE)` for streams, `ptr(%DIR)` for directories
 and unconditional consumption by both close functions.
 
 The [host caller](../../tests/libc/native/streams.xlls) opens a readable file and
@@ -487,7 +487,8 @@ compares the two imported byte offsets with C `offsetof` and checks four
 `DT_*` values before reading a borrowed name in a temporary directory.
 Darwin arm64 uses size 1048, alignment 8 and offsets 20 and 21 for `d_type`
 and `d_name`. Both glibc targets use size 280, alignment 8 and offsets 18
-and 19. The binding keeps the original opaque stream and byte pointer.
+and 19. The stream uses opaque `%DIR`. The borrowed entry from
+`readdir` remains a `ptr(i8)`.
 
 ### File status and timestamps
 
@@ -524,7 +525,8 @@ The variadic creation mode used by `open` has different promotion rules.
 ## B10 processes and child status
 
 The unistd.h and sys/wait.h probes check signed 32-bit pid_t, the selected
-process calls and the wait options. Darwin arm64 uses explicit linker
+process calls and the wait options. Both `wait` and `waitpid` accept a writable
+`ptr(i32)` or null. The consumer checks reject a `ptr(i64)` status slot. Darwin arm64 uses explicit linker
 prefixes for wait and waitpid and a WCONTINUED value of 16. Both glibc
 Linux architectures use direct names and a value of 8. The binding defers
 waitid until siginfo_t storage is verified. Computed wait macros remain
