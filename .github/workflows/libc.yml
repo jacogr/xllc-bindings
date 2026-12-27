@@ -1,0 +1,89 @@
+# Copyright (c) 2026 xllc contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: libc bindings
+
+on:
+  pull_request:
+    paths:
+      - 'Makefile'
+      - 'tools/nightly.py'
+      - '.github/workflows/libc.yml'
+      - 'tools/libc/**'
+      - 'tests/libc/**'
+      - 'examples/libc/**'
+      - 'bindings/*.h.xlls'
+      - 'bindings/**/*.h.xlls'
+  push:
+    branches: [master]
+    paths:
+      - 'Makefile'
+      - 'tools/nightly.py'
+      - '.github/workflows/libc.yml'
+      - 'tools/libc/**'
+      - 'tests/libc/**'
+      - 'examples/libc/**'
+      - 'bindings/*.h.xlls'
+      - 'bindings/**/*.h.xlls'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: XLLC nightly version or tag (empty for latest)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  NIGHTLY: ${{ inputs.version }}
+
+jobs:
+  nightly:
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - id: select
+        run: |
+          version=$(python3 tools/nightly.py --version "$NIGHTLY" --resolve-only)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: nightly
+    name: libc / ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            bin: /usr/lib/llvm-21/bin
+          - runner: ubuntu-26.04-arm
+            bin: /usr/lib/llvm-21/bin
+          - runner: macos-26
+            bin: /opt/homebrew/opt/llvm@22/bin
+    env:
+      LLVM_BIN: ${{ matrix.bin }}
+      NIGHTLY: ${{ needs.nightly.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install host LLVM
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm@22
+          echo "SDKROOT=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Install verified nightly
+        run: |
+          python3 tools/nightly.py --version "$NIGHTLY"
+          echo "XLLC=$PWD/build/nightly/xllc" >> "$GITHUB_ENV"
+      - name: Check host ABI, consumers, symbols, audits and suggestions
+        run: |
+          "$LLVM_BIN/clang" --version
+          "$LLVM_BIN/llvm-nm" --version
+          make test-libc

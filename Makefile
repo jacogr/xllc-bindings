@@ -1,24 +1,8 @@
 # Copyright (c) 2026 xllc contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-PYTHON ?= python3
-LLVM_CONFIG ?= llvm-config
-LIBLLVM ?=
+.PHONY: test test-libc test-llvm test-web
+test: test-libc test-llvm test-web
 
-.PHONY: generate
-generate:
-	$(PYTHON) tools/llvm/generate.py --llvm-config "$(LLVM_CONFIG)" --library "$(LIBLLVM)"
-
-.PHONY: test-generator
-test-generator:
-	LLVM_CONFIG="$(LLVM_CONFIG)" LIBLLVM="$(LIBLLVM)" $(PYTHON) tools/llvm/test_generate.py
-
-XLLC ?= xllc
-
-.PHONY: verify test
-verify:
-	$(PYTHON) tools/llvm/generate.py --llvm-config "$(LLVM_CONFIG)" --library "$(LIBLLVM)" --verify
-
-test:
-	"$(XLLC)" test tests/llvm/calls.xlls -I bindings
-	$(PYTHON) tests/llvm/check.py "$(XLLC)"
+test-libc test-llvm test-web:
+	$(MAKE) -f tools/$(@:test-%=%)/Makefile test

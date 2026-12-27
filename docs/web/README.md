@@ -474,9 +474,9 @@ the usual LLVM tools, run the following commands from the repository root.
 
 ```sh
 make -f tools/web/Makefile idl-setup browser-setup
-python3 tools/web/nightly.py
-build/web/nightly/xllc --version
-make -B -f tools/web/Makefile test XLLC="$PWD/build/web/nightly/xllc"
+python3 tools/nightly.py
+build/nightly/xllc --version
+make -B -f tools/web/Makefile test XLLC="$PWD/build/nightly/xllc"
 ```
 
 The browser runner starts a temporary loopback server and launches the
