@@ -64,12 +64,9 @@ def check_ownership(functions):
 		sys.exit("native_c_bindings: realloc must remain unmanaged")
 
 
-def check_heap(env, link, work):
-	"""Exercise managed callers and raw resize."""
-	subprocess.run([driver, "build", "tests/libc/native/heap.xlls", *binding_args(), "-o", work / "heap.bc"],
-		env=env, check=True, timeout=30)
-	subprocess.run([*link, work / "heap.bc", "-o", work / "heap"], check=True, timeout=30)
-	subprocess.run([work / "heap"], check=True, timeout=15)
+def build_bitcode(driver, env, source, bitcode):
+	"""Build against the same complete binding tree for every native probe."""
+	subprocess.run([driver, "build", source, *binding_args(), "-o", bitcode], env=env, check=True, timeout=30)
 
 
 def check_binding_abi(abi, clang, reviewed, expanded):
@@ -169,7 +166,7 @@ def check_record_layout(abi, driver, env, clang, work, header, record, native, f
 		if actual != {name: spelling for name, (_, spelling) in fields.items()}:
 			sys.exit(f"native_c_bindings: unexpected {record} fields {actual}")
 	bitcode = path.with_suffix(".bc")
-	subprocess.run([driver, "build", path, *binding_args(), "-o", bitcode], env=env, check=True, timeout=30)
+	build_bitcode(driver, env, path, bitcode)
 	# Fold the target's layout expressions into integer returns for C static assertions.
 	ir = subprocess.check_output([*clang, *binding_sdk_flags(), "-O1", "-S", "-emit-llvm", bitcode, "-o", "-"],
 		text=True, timeout=30)
@@ -267,26 +264,6 @@ def check_binding_annotations(functions, symbols, exceptions):
 		for slot, expected in slots.items():
 			if actual.get(slot, {}).get("spelling") != expected:
 				sys.exit(f"native_c_bindings: expected {name} slot {slot} to be {expected}, got {actual.get(slot)}")
-
-
-def check_stat(driver, env, link, work):
-	"""Check the imported mode field against host C before using the record."""
-	bitcode = work / "stat.bc"
-	app = work / "stat"
-	subprocess.run([driver, "build", "tests/libc/native/stat.xlls", *binding_args(), "-o", bitcode],
-		env=env, check=True, timeout=30)
-	subprocess.run([*link, "-std=c11", "tests/libc/native/stat.c", bitcode, "-o", app], check=True, timeout=30)
-	subprocess.run([app], check=True, timeout=15)
-
-
-def check_streams(driver, env, link, work):
-	"""Exercise file and directory acquisition, failure and release."""
-	bitcode = work / "streams.bc"
-	app = work / "streams"
-	subprocess.run([driver, "build", "tests/libc/native/streams.xlls", *binding_args(), "-o", bitcode],
-		env=env, check=True, timeout=30)
-	subprocess.run([*link, bitcode, "-o", app], check=True, timeout=30)
-	subprocess.run([app, bitcode, work, work / "absent"], check=True, timeout=10)
 
 
 def source_exceptions():
@@ -567,6 +544,16 @@ def native_c_bindings():
 	link = clang + binding_sdk_flags() + shlex.split(os.environ.get("LDFLAGS", ""))
 	abi = runpy.run_path("tools/libc/binding_abi.py")
 	native = tools["SOURCE"]["native_profile"]()
+
+	def link_consumer(source, app, inputs=()):
+		bitcode = app.with_suffix(".bc")
+		build_bitcode(driver, env, source, bitcode)
+		subprocess.run([*link, *inputs, bitcode, "-o", app], check=True, timeout=30)
+
+	def run_consumer(source, app, *args, inputs=(), timeout=15):
+		link_consumer(source, app, inputs)
+		subprocess.run([app, *args], check=True, timeout=timeout)
+
 	for (host, arch), plan in catalogue_profiles(abi):
 		if (host, arch) != native:
 			# Only the native inventory can be linked on this runner.
@@ -610,12 +597,14 @@ def native_c_bindings():
 			check_layouts(abi, driver, env, clang, work, host, doc["declarations"])
 			functions = {item["name"][1:]: item for item in doc["declarations"] if item["kind"] == "function"}
 			check_ownership(functions)
-			check_heap(env, link, work)
+			run_consumer("tests/libc/native/heap.xlls", work / "heap")
 			check_source_types(abi, functions, reviewed, clang)
 			check_consumers(driver, env)
-			check_stat(driver, env, link, work)
-			check_streams(driver, env, link, work)
-			subprocess.run([driver, "build", all_headers, *binding_args(), "-o", work / "all.bc"], env=env, check=True, timeout=30)
+			run_consumer("tests/libc/native/stat.xlls", work / "stat", inputs=("-std=c11", "tests/libc/native/stat.c"))
+			# Streams need an existing file, its directory and a missing path.
+			run_consumer("tests/libc/native/streams.xlls", work / "streams",
+				work / "streams.bc", work, work / "absent", timeout=10)
+			build_bitcode(driver, env, all_headers, work / "all.bc")
 			check_float_constants(clang, abi["FLOAT_VALUES"], work / "all.bc")
 			invalid = work / "invalid/bad.name.h.xlls"
 			invalid.parent.mkdir()
@@ -634,8 +623,7 @@ def native_c_bindings():
 			ticks = Path("tests/libc/native/mach_time.xlls")
 			if host == "darwin":
 				# Exercise the actual SDK symbol with explicit bindings.
-				subprocess.run([driver, "build", ticks, *binding_args(), "-o", work / "ticks.bc"], env=env, check=True, timeout=30)
-				subprocess.run([*link, work / "ticks.bc", "-o", work / "ticks"], check=True, timeout=30)
+				link_consumer(ticks, work / "ticks")
 				refs = abi["undefined_symbols"](work / "ticks")
 				if abi["linker_name"]("@mach_absolute_time") not in refs:
 					# An unused import alone would also build and exit successfully.
@@ -648,7 +636,7 @@ def native_c_bindings():
 			probe = Path("tests/libc/native/c_bindings.xlls")
 			bitcode = work / "probe.bc"
 			app = work / "probe"
-			subprocess.run([driver, "build", probe, *binding_args(), "-o", bitcode], env=env, check=True, timeout=30)
+			build_bitcode(driver, env, probe, bitcode)
 			check_open_calls(abi, clang, bitcode)
 			# Inspect the consumer separately so the address inventory cannot mask folded calls.
 			obj = work / "probe.o"
