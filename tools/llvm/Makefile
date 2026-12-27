@@ -22,3 +22,10 @@ verify:
 test:
 	"$(XLLC)" test tests/llvm/calls.xlls -I bindings
 	$(PYTHON) tests/llvm/check.py "$(XLLC)"
+
+.PHONY: inventory verify-inventory suggest
+inventory verify-inventory:
+	$(PYTHON) tools/llvm/inventory.py --llvm-config "$(LLVM_CONFIG)" --tblgen "$(LLVM_TBLGEN)" $(if $(filter verify-inventory,$@),--verify)
+
+suggest:
+	$(PYTHON) tools/llvm/generate.py --suggest
