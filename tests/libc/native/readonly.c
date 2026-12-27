@@ -12,6 +12,8 @@
 // Check pointee qualifiers before Clang erases them in the LLVM address probe.
 #define CHECK(name, type) _Static_assert(_Generic(&name, type: 1, default: 0), #name)
 CHECK(memcpy, void *(*)(void *, const void *, size_t));
+// C returns void * even when the source is const. XLLC protects the alias.
+CHECK(memchr, void *(*)(const void *, int, size_t));
 CHECK(strlen, size_t (*)(const char *));
 CHECK(strcmp, int (*)(const char *, const char *));
 CHECK(opendir, DIR *(*)(const char *));

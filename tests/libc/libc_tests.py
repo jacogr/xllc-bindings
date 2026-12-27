@@ -364,7 +364,7 @@ def check_binding_annotations(abi, functions):
 	"""Preserve source contracts that have identical opaque pointer ABIs."""
 	# Slot zero denotes the result. Test both sides of the access contract
 	# without imposing a particular spelling on unrelated pointer arguments.
-	protected = {"open": (1,), "memchr": (0, 1), "memcmp": (1, 2), "memmove": (2,), "strerror": (0,),
+	protected = {"open": (1,), "strerror": (0,),
 		"strchr": (0, 1), "strpbrk": (0, 1, 2), "strrchr": (0, 1), "strstr": (0, 1, 2),
 		"bcmp": (1, 2), "bcopy": (1,), "index": (0, 1), "rindex": (0, 1),
 		"strcasecmp": (1, 2), "strncasecmp": (1, 2), "atof": (1,), "atoi": (1,), "atol": (1,), "atoll": (1,), "unsetenv": (1,),
@@ -374,7 +374,7 @@ def check_binding_annotations(abi, functions):
 		# glibc lends a read-only transformation descriptor, erased to ptr in LLVM.
 		protected["wctrans"] = (0, 1)
 		protected["towctrans"] = (2,)
-	writable = {"memcpy": (0, 1), "memmove": (0, 1), "memset": (0, 1), "fread": (1,), "read": (2,),
+	writable = {"fread": (1,), "read": (2,),
 		"bcopy": (2,), "bzero": (1,), "fgets": (0, 1), "snprintf": (1,)}
 	for suffix, scalar in (("", "double"), ("f", "float")):
 		# LLVM erases output widths as well as access to the borrowed NaN tag.
@@ -545,7 +545,7 @@ def check_binding_annotations(abi, functions):
 	# Distinguish borrowed C strings from opaque buffer inputs and keep the
 	# caller's realpath destination writable. Slot numbers start at one.
 	for name, slot, spelling in (
-			("memcpy", 2, "ptr(&const)"), ("fwrite", 1, "ptr(&const)"),
+			("fwrite", 1, "ptr(&const)"),
 			("write", 2, "ptr(&const)"), ("read", 2, "ptr"),
 			("strlen", 1, "ptr(&const i8)"), ("strcmp", 1, "ptr(&const i8)"), ("strcmp", 2, "ptr(&const i8)"),
 			("fopen", 1, "ptr(&const i8)"), ("fopen", 2, "ptr(&const i8)"),
@@ -616,10 +616,27 @@ def check_stream_ownership(functions, driver, env, link, work):
 		sys.exit(f"native_c_bindings: wrong close retry diagnostic {error}")
 
 
-def check_byte_access(driver, env, clang):
-	"""Check native qualifiers and the managed calls erased to opaque pointers."""
-	subprocess.run([*clang, *binding_sdk_flags(), "-std=c11", "-fno-builtin", "-fsyntax-only",
-		"tests/libc/native/readonly.c"], check=True, timeout=30)
+def check_byte_access(functions, string_symbols, driver, env, clang):
+	"""Compare memory contracts before LLVM erases qualifiers, then check representative calls."""
+	audit = runpy.run_path("tools/libc/bindings-audit.py")
+	source = Path("tests/libc/native/readonly.c").read_text()
+
+	def compile_c(text, *args):
+		return subprocess.run([*clang, *binding_sdk_flags(), "-std=c11", "-fno-builtin", *args, "-x", "c", "-"],
+			input=text, text=True, stdout=subprocess.PIPE, check=True, timeout=30)
+
+	# Reuse the native qualifier probe for the whole family, including new declarations.
+	macros = dict(re.findall(r"^#define (\w+) (.*)$", compile_c(source, "-E", "-dM").stdout, re.M))
+	names = [name for name in string_symbols if name.startswith("mem")]
+	for name, tree in audit["recover_types"](compile_c, source, names, macros).items():
+		if tree.get("kind") != "FunctionProtoType" or "review" in tree:
+			sys.exit(f"native_c_bindings: unresolved {name} prototype: {tree}")
+		if name == "memchr":
+			# C returns void *, but the XLLC alias must retain the input's protection.
+			tree = dict(tree, result=tree["parameters"][0])
+		if not audit["prototype_matches"](tree, functions[string_symbols[name][1:]]):
+			sys.exit(f"native_c_bindings: changed {name} access or mode for {tree['spelling']}")
+
 	subprocess.run([driver, "check", "tests/libc/native/readonly.xlls", *binding_args()],
 		env=env, check=True, timeout=30)
 	outputs = Path("tests/libc/native/readonly_outputs.xlls")
@@ -628,7 +645,8 @@ def check_byte_access(driver, env, clang):
 	source = outputs.read_bytes()
 	errors = [(error["code"], selected(source, error["location"])) for error in report(result, 1)["diagnostics"]]
 	# A different failing argument must not mask acceptance of a protected destination.
-	if errors != [("argument_type_mismatch", dst) for dst in ("%copy_dst", "%read_dst", "%path_dst", "%fd_dst")]:
+	expected = outputs.with_suffix(".expected").read_text().splitlines()
+	if errors != [("argument_type_mismatch", dst) for dst in expected if dst and not dst.startswith("#")]:
 		sys.exit(f"native_c_bindings: wrong protected destination diagnostics {errors}")
 
 
@@ -920,17 +938,10 @@ def native_c_bindings():
 				functions[public] = functions[physical[1:]]
 			check_heap_contracts(functions, env, link, work)
 			check_binding_annotations(abi, functions)
-			check_byte_access(driver, env, clang)
+			check_byte_access(functions, reviewed["string.h"], driver, env, clang)
 			check_stat(driver, env, link, work)
 			check_stream_ownership(functions, driver, env, link, work)
 			check_wide_annotations(abi, functions)
-			bad = work / "protected-match.xlls"
-			bad.write_text('&import <string.h> { @memchr, @memset }\n'
-				'define void @bad(ptr(&const) %p) {\n %hit = @memchr(%p, 0, 1)\n @memset(%hit, 1, 1)\n &ret\n}\n')
-			result = subprocess.run([driver, "check", bad, *binding_args(), "--json"], env=env, capture_output=True, timeout=15)
-			if report(result, 1)["diagnostics"][0]["code"] != "argument_type_mismatch":
-				# A match must never grant mutable access to protected bytes.
-				sys.exit("native_c_bindings: writable search result")
 			bad = work / "wrong-handle.xlls"
 			bad.write_text('&import <stdio.h> { @fclose }\n%Other = type opaque\n'
 				'define i32 @bad(ptr(%Other) %p) { &ret @fclose(%p) }\n')

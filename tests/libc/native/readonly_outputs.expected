@@ -1,0 +1,9 @@
+# Copyright (c) 2026 xllc contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+%copy_dst
+%read_dst
+%path_dst
+%fd_dst
+%hit
+%move_dst

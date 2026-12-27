@@ -4,7 +4,7 @@
 &import <dirent.h> { @opendir, @closedir }
 &import <stdio.h> { %FILE, @fopen, @fclose, @fwrite, @fread }
 &import <stdlib.h> { @realpath }
-&import <string.h> { @memcpy, @strcmp, @strlen }
+&import <string.h> { @memcpy, @memmove, @memset, @memcmp, @memchr, @strcmp, @strlen }
 &import <unistd.h> { @write, @read }
 
 ; Compile only. Exercise protected string and buffer arguments independently
@@ -27,5 +27,16 @@ define void @inputs(ptr(&const i8) %path, ptr(&const i8) %mode, ptr(&const) %src
 	@write(1, %src, 1)
 	@write(1, %path, 1)
 	@read(0, %dst, 1)
+	&ret
+}
+
+; Each returned destination remains writable. Both compared ranges can be protected.
+define void @memory(ptr %dst, ptr(&const) %src, ptr(&const) %other) {
+	%copy = @memcpy(%dst, %src, 1)
+	%move = @memmove(%copy, %other, 1)
+	%fill = @memset(%move, 0, 1)
+	@memcpy(%fill, %src, 1)
+	@memcmp(%src, %other, 1)
+	@memchr(%src, 0, 1)
 	&ret
 }

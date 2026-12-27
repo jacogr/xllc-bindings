@@ -66,14 +66,21 @@ The [three-host measurement](binding-suggestions.md#results-at-2a15149) supports
 `make -f tools/libc/Makefile abi` checks the [C header types](../../tests/libc/native/readonly.c) before
 LLVM erases pointer qualifiers. The [compile-only consumer](../../tests/libc/native/readonly.xlls)
 passes protected strings to `strlen`, `strcmp`, `opendir`, `realpath` and
-`fopen`, and protected buffers to `memcpy`, `fwrite` and `write`. The catalogue
-checker distinguishes `const char *` from `const void *` and preserves the
-stream and directory handle types.
+`fopen`, and protected buffers to `memcpy`, `memmove`, `memcmp`, `memchr`,
+`fwrite` and `write`. It reuses the destinations returned by `memcpy`,
+`memmove` and `memset` as writable pointers.
 
-The [negative consumer](../../tests/libc/native/readonly_outputs.xlls) must fail
-on each protected destination passed to `memcpy`, `fread`, `realpath` and `read`.
-The checker verifies the diagnostic code and the rejected operand for
-each call.
+The native check discovers `mem*` declarations in `string.h` automatically.
+It compares Clang's source types with XLLC inspection, including parameter
+modes and pointer access. An ordinary addition needs only the binding.
+Keep explicit expectations for deliberate differences. For example, C
+returns `void *` from `memchr`, but XLLC protects the alias into its input.
+
+Add rejected writes to the
+[negative consumer](../../tests/libc/native/readonly_outputs.xlls) and list
+the rejected operands in [source order](../../tests/libc/native/readonly_outputs.expected).
+Each must produce `argument_type_mismatch` on that operand. These fixtures
+run together under `make -f tools/libc/Makefile abi`.
 
 ## B1 common string functions
 
