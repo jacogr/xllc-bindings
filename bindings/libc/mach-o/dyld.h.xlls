@@ -3,7 +3,7 @@
 
 &cfg(os = "darwin") {
 	; Report the executable path or the required uint32_t buffer length.
-	declare i32 @_NSGetExecutablePath(ptr, ptr(i32))
+	declare i32 @_NSGetExecutablePath(ptr(i8), ptr(i32))
 }
 &cfg(os = "linux") {
 	; @skip _NSGetExecutablePath — use readlink on /proc/self/exe

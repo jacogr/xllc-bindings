@@ -441,7 +441,8 @@ on all three profiles. The 32-bit clock identifiers differ by OS.
 The layout probe compares the compiled XLLC record size, alignment, field
 widths and field offsets with the native header. All three profiles use
 a 16-byte timespec aligned to 8 bytes with signed long fields at offsets
-0 and 8. The existing compiler timer still passes two adjacent i64 slots.
+0 and 8. The compiler timer passes the address of a `%Timespec` and reads
+`tv_sec` and `tv_nsec`. The rejection probe passes a scalar `ptr(i64)` instead.
 The [consumer](../../tests/libc/native/c_bindings.xlls) uses a named record and checks
 a monotonic read without requiring the clock to advance. The ABI probes
 cover `clock_getres` independently so the consumer can use `clock_gettime`

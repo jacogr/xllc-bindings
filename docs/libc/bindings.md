@@ -127,8 +127,9 @@ Use explicit LLVM calls for formatted I/O. Pass a read-only NUL-terminated forma
 
 Import `@scanf`, `@fscanf` and `@sscanf` by their portable names. [OS guards](https://github.com/jacogr/xllc/blob/90db590a8dc4c9e4901aefcc2077b3e47feba2b3/docs/inputs.md#host-guards) select direct Darwin calls or glibc’s `__isoc99_` symbols. On glibc the physical names are also importable. For example, `@scanf` and `@__isoc99_scanf` refer to the same declaration. Supply writable pointers matching the format, such as a pointer to `i32` for `%d`, `float` for `%f` or `double` for `%lf`. Bound string fields to leave space for the terminator. Keep input, format and output storage separate and check the assignment count before reading outputs. Explicit LLVM calls leave these contracts with the caller.
 
-Use `@clock_gettime(&CLOCK_MONOTONIC, &addr(~sample))` with caller-owned
-`~sample: %Timespec` for elapsed time. Check for zero before reading
+For elapsed time, declare `~sample: %Timespec` and pass the whole record to
+`@clock_gettime(&CLOCK_MONOTONIC, &addr(~sample))`. The output argument is
+`ptr(%Timespec)`. Check for zero before reading
 `~sample/tv_sec` (seconds) and `~sample/tv_nsec` (nanoseconds within the second).
 For clock resolution, pass writable `%Timespec` storage on every supported
 host with `@clock_getres(&CLOCK_MONOTONIC, &addr(~sample))`. Passing null
@@ -247,6 +248,12 @@ bounds since compiler options can override plain `char` signedness.
 Import error numbers such as `&EDOM`, `&ERANGE` and `&EILSEQ` from `<errno.h>`. Values follow the selected OS.
 
 `@errno_location` returns the thread's `ptr(i32)` through Darwin's `@__error` or glibc's `@__errno_location`. Read it immediately after an error. Each platform also exposes its physical name alongside `@errno_location`.
+
+On Darwin, initialize `~capacity: i32 = 0` and call
+`@_NSGetExecutablePath(null, &addr(~capacity))`. On a return of `-1`, the slot
+contains the required byte count including the terminator. Supply a writable
+`ptr(i8)` buffer of that size and pass the same `ptr(i32)` capacity slot again.
+Read the path only on success. It can contain symbolic links.
 
 The `@skip` comments record deliberate omissions. Both hosts use the accessor for the `errno` macro and the process library for `WIFEXITED`, `WEXITSTATUS`, `WIFSIGNALED` and `WTERMSIG`. Linux also omits Darwin's `F_GETPATH` and `_NSGetExecutablePath` in favor of procfs. Host selection preserves these comments for review.
 

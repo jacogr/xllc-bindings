@@ -20,6 +20,10 @@
 #include <strings.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <time.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #include <unistd.h>
 #include <wchar.h>
 #include <wctype.h>
@@ -40,6 +44,10 @@ CHECK(telldir, long (*)(DIR *));
 CHECK(seekdir, void (*)(DIR *, long));
 CHECK(closedir, int (*)(DIR *));
 CHECK(waitpid, pid_t (*)(pid_t, int *, int));
+CHECK(clock_gettime, int (*)(clockid_t, struct timespec *));
+#ifdef __APPLE__
+CHECK(_NSGetExecutablePath, int (*)(char *, uint32_t *));
+#endif
 CHECK(realpath, char *(*)(const char *, char *));
 CHECK(fopen, FILE *(*)(const char *, const char *));
 CHECK(fwrite, size_t (*)(const void *, size_t, size_t, FILE *));

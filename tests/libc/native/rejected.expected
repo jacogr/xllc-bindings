@@ -15,3 +15,4 @@ argument_type_mismatch %not_dir
 argument_type_mismatch %wide_status
 argument_type_mismatch %entry
 argument_type_mismatch %name
+argument_type_mismatch %seconds

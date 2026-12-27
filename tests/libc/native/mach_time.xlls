@@ -3,8 +3,21 @@
 
 &import <mach/mach_time.h> { @mach_absolute_time }
 
-; Link and take a native tick sample without assuming a clock frequency.
-define i32 @main() {
-	%ticks = @mach_absolute_time()
-	&ret 0
+&cfg(os = "darwin") {
+	&import <mach-o/dyld.h> { @_NSGetExecutablePath }
+	&import <string.h> { @strlen }
+
+	define i32 @main() {
+		; Sample ticks without assuming a clock frequency.
+		%ticks = @mach_absolute_time()
+		; Ask for the required capacity before allocating the path buffer.
+		~capacity: i32 = 0
+		&if icmp ne i32 &(@_NSGetExecutablePath(null, &addr(~capacity))), -1 { &ret 1 }
+		&if icmp ule i32 ~capacity, 1 { &ret 2 }
+		%size = zext i32 ~capacity to i64
+		~path: ptr(i8) = alloca i8, i64 %size
+		&if icmp ne i32 &(@_NSGetExecutablePath(~path, &addr(~capacity))), 0 { &ret 3 }
+		&if icmp ne i64 &(@strlen(~path)), &(sub i64 %size, 1) { &ret 4 }
+		&ret 0
+	}
 }

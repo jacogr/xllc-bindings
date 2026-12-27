@@ -6,6 +6,7 @@
 &import <stdio.h> { %FILE, @fread, @fopen, @fclose }
 &import <stdlib.h> { @realpath, @malloc, @calloc, @free }
 &import <string.h> { @memcpy, @memset, @memchr, @memmove }
+&import <time.h> { @clock_gettime, &CLOCK_MONOTONIC }
 &import <unistd.h> { @read }
 
 ; Copying may borrow the source but must write to the destination.
@@ -98,4 +99,18 @@ define void @overwrite_name(ptr(%DIR) %dir) {
 	%name = &addr(%borrowed[&DirentNameOffset])
 	@memset(%name, 0, 1)
 	&ret
+}
+
+; The first scalar in a pair of integers is not a timespec.
+define i32 @wrong_sample(ptr(i64) %seconds) {
+	&ret @clock_gettime(&CLOCK_MONOTONIC, %seconds)
+}
+
+&cfg(os = "darwin") {
+	&import <mach-o/dyld.h> { @_NSGetExecutablePath }
+
+	; The destination receives path bytes, not a second capacity.
+	define i32 @wrong_path(ptr(i32) %words, ptr(i32) %capacity) {
+		&ret @_NSGetExecutablePath(%words, %capacity)
+	}
 }
