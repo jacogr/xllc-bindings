@@ -1,0 +1,48 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "cases": {
+    "profiles": [
+      ["darwin", "aarch64", "; @skip apple"],
+      ["linux", "aarch64", "&const ARM = 1"],
+      ["linux", "x86_64", "; @skip intel"]
+    ],
+    "invalid": [
+      ["darwin", "x86_64", "", "unsupported libc profile"],
+      ["linux", "aarch64", "&cfg(arch = \"linux\") {}", "invalid include guard"]
+    ],
+    "other_roots": [
+      {"kind": "FunctionDecl", "name": "XllcAuditType_example"},
+      {"kind": "TypedefDecl", "name": "XllcAuditType_partial"}
+    ],
+    "prototype": {"kind": "TypedefDecl", "name": "XllcAuditType_example", "inner": [
+        {"kind": "TypeOfExprType", "inner": [
+          {"kind": "ParenExpr"},
+          {"kind": "FunctionProtoType", "cc": "cdecl", "type": {"qualType": "void (void)"},
+           "inner": [{"kind": "BuiltinType", "type": {"qualType": "void"}}]}
+        ]}
+      ]},
+    "incomplete": [
+      {"kind": "BuiltinType", "type": {"qualType": "int"}},
+      {"kind": "PointerType", "type": {"qualType": "int"}},
+      {"kind": "QualType", "type": {"qualType": "int"}},
+      {"kind": "TypedefType", "type": {"qualType": "int"}},
+      {"kind": "FunctionProtoType", "type": {"qualType": "int"}},
+      {"kind": "UnsupportedType", "type": {"qualType": "int"}},
+      {"kind": "PointerType", "type": null, "inner": null}
+    ],
+    "unsupported_float": [
+      ["long double", {"__CHAR_BIT__": "8", "__SIZEOF_LONG_DOUBLE__": "8"}],
+      ["double", {}],
+      ["float", {"__CHAR_BIT__": "8", "__SIZEOF_FLOAT__": "8"}]
+    ],
+    "missing_convention": {
+      "kind": "FunctionProtoType", "type": {"qualType": "void (volatile char)"},
+      "inner": [
+        {"kind": "BuiltinType", "type": {"qualType": "void"}},
+        {"kind": "QualType", "qualifiers": "volatile", "type": {"qualType": "volatile char"},
+         "inner": [{"kind": "BuiltinType", "type": {"qualType": "char"}}]}
+      ]
+    }
+  }
+}

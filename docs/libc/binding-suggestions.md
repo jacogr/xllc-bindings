@@ -71,6 +71,14 @@ no draft is possible. List required review reasons for partial or rejected
 types. Omitting `reasons` requires a clean draft. Run
 `python3 -B tests/libc/bindings_audit.py TypeRecovery.test_candidates`.
 
+To check a source mismatch, put a complete declaration in
+[wrong.xlls](../../tests/libc/fixtures/audit/wrong.xlls) and list its symbol
+under `reject` for the C prototype in `types.json`. Run
+`python3 -B tests/libc/bindings_audit.py TypeRecovery.test_wrong_contracts`.
+For comparator mismatches, add a full `qsort` declaration to `wrong_comparators`
+in [reports.json](../../tests/libc/fixtures/audit/reports.json). Each example
+must match the outer ABI and fail source verification.
+
 For LLVM parser cases, [llvm.json](../../tests/libc/fixtures/audit/llvm.json)
 maps each variadic input to the expected extended signature map. Use an
 empty object for malformed inputs. Comparison rows group the native IR,
