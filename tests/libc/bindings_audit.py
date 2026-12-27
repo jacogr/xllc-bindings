@@ -112,10 +112,12 @@ class TypeRecovery(AuditCase):
 		"""Check information absent from the draft, including the opaque callback."""
 		left, right, erased, size, record, callback = self.trees["example"]["parameters"]
 		base = AUDIT["qualified_type"]
-		for argument in (left, right):
-			slot, _ = base(argument["inner"])
-			char, _ = base(slot["inner"])
-			self.assertFields(char, {"spelling": "char", "bits": 8})
+		# A readonly bit alone would also accept const volatile at either depth.
+		char = {"kind": "BuiltinType", "spelling": "char", "bits": 8}
+		const_char = {"qualifiers": ["const"], "inner": char}
+		const_slot = {"qualifiers": ["const"], "inner": {"kind": "PointerType", "inner": char}}
+		self.assertFields(left["inner"], {"kind": "PointerType", "inner": const_char})
+		self.assertFields(right["inner"], const_slot)
 		self.assertFields(erased, {"bits": 64, "inner": {"spelling": "void"}})
 		self.assertEqual(size["spelling"], "size_t")
 		self.assertFields(base(size)[0], {"bits": 64, "signed": False})
@@ -127,9 +129,7 @@ class TypeRecovery(AuditCase):
 		proto, _ = base(pointer["inner"])
 		self.assertFields(proto, {"kind": "FunctionProtoType", "cc": "cdecl", "variadic": True,
 			"result": {"bits": 32, "signed": True}})
-		slot, readonly = base(proto["parameters"][0]["inner"])
-		self.assertTrue(readonly)
-		self.assertFields(slot, {"kind": "PointerType", "inner": {"spelling": "char", "bits": 8}})
+		self.assertFields(proto["parameters"][0], {"kind": "PointerType", "inner": const_slot})
 
 	def test_floating_slots(self):
 		"""Distinguish floating arguments from integers and reject uncertain storage."""
