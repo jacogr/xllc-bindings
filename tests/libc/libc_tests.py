@@ -376,7 +376,7 @@ def check_binding_annotations(abi, functions):
 			sys.exit(f"native_c_bindings: wrong directory result for {name}")
 	if functions["closedir"]["parameters"][0]["type"]["spelling"] != "ptr(%DIR)":
 		sys.exit("native_c_bindings: wrong closedir handle")
-	if functions["readdir"]["return"]["spelling"] != "ptr(i8)":
+	if functions["readdir"]["return"]["spelling"] != "ptr(&const i8)":
 		sys.exit("native_c_bindings: changed borrowed directory entry")
 	# Clang checks pointer ABI but cannot see these pointees in opaque LLVM IR.
 	accessor = "__error" if sys.platform == "darwin" else "__errno_location"

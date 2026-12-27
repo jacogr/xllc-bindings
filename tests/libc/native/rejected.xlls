@@ -1,7 +1,7 @@
 ; Copyright (c) 2026 xllc contributors
 ; SPDX-License-Identifier: MIT OR Apache-2.0
 
-&import <dirent.h> { @dirfd }
+&import <dirent.h> { %DIR, @dirfd, @readdir, &DirentNameOffset }
 &import <sys/wait.h> { @waitpid }
 &import <stdio.h> { %FILE, @fread, @fopen, @fclose }
 &import <stdlib.h> { @realpath, @malloc, @calloc, @free }
@@ -82,4 +82,20 @@ define i32 @wrong_directory(ptr(%FILE) %not_dir) {
 ; The status slot receives a C int even on 64-bit hosts.
 define i32 @wrong_status(ptr(i64) %wide_status) {
 	&ret @waitpid(1, %wide_status, 0)
+}
+
+; Both the entry and the name derived from it belong to the directory stream.
+define void @overwrite_entry(ptr(%DIR) %dir) {
+	%entry = @readdir(%dir)
+	&if icmp eq ptr %entry, null { &ret }
+	@memset(%entry, 0, 1)
+	&ret
+}
+
+define void @overwrite_name(ptr(%DIR) %dir) {
+	%borrowed = @readdir(%dir)
+	&if icmp eq ptr %borrowed, null { &ret }
+	%name = &addr(%borrowed[&DirentNameOffset])
+	@memset(%name, 0, 1)
+	&ret
 }

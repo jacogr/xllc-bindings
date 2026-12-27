@@ -13,3 +13,5 @@ use_after_move %file
 argument_type_mismatch %wrong
 argument_type_mismatch %not_dir
 argument_type_mismatch %wide_status
+argument_type_mismatch %entry
+argument_type_mismatch %name
