@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tomllib
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 VERSION = (22, 1, 8)
 
 # LLVMGetIntrinsicDeclaration trusts the number and order of independent types.
@@ -158,17 +158,55 @@ def signatures(path, library=None, config="llvm-config"):
 		return rows
 
 
+HEADER = """; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+; Generated from tools/llvm/selection.toml with LLVM 22.1.8 by make generate.
+"""
+IMMEDIATES = {
+	"ctlz": "The last i1 must be constant. True makes a zero input produce poison.",
+	"cttz": "The last i1 must be constant. True makes a zero input produce poison.",
+	"abs": "The last i1 must be constant. True makes the signed minimum produce poison.",
+	"memcpy": "The volatile flag must be a constant i1. The ranges must not overlap.",
+	"memmove": "The volatile flag must be a constant i1. The ranges may overlap.",
+	"memset": "The volatile flag must be a constant i1.",
+}
+
+
+def modules(rows):
+	"""Render the selected scalar overloads in their original order."""
+	output = {}
+	for category, symbol, signature in rows:
+		lines = output.setdefault(category, [HEADER])
+		result, params = signature.removesuffix(")").split(" (")
+		family = symbol.split(".")[1]
+		if family in ("memcpy", "memmove"):
+			# The C API exposes opaque pointers for both destination and source.
+			if not params.startswith("ptr, ptr,"):
+				raise ValueError(f"{symbol}: expected destination and source pointers")
+			params = params.replace("ptr, ptr,", "ptr, ptr(&const),", 1)
+		if family in IMMEDIATES:
+			lines.append("; " + IMMEDIATES[family])
+		lines.append(f"declare {result} @{symbol}({params})")
+	return {name: ("\n".join(lines) + "\n").encode("ascii") for name, lines in output.items()}
+
+
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
-	parser.add_argument("--selection", type=Path, default=ROOT / "tools/selection.toml")
+	parser.add_argument("--selection", type=Path, default=Path(__file__).with_name("selection.toml"))
+	parser.add_argument("--output-dir", type=Path, default=ROOT / "bindings/llvm")
 	parser.add_argument("--llvm-config", default="llvm-config")
 	parser.add_argument("--library")
 	args = parser.parse_args()
 	try:
 		rows = signatures(args.selection, args.library, args.llvm_config)
-		output = ROOT / "build/signatures.tsv"
-		output.parent.mkdir(exist_ok=True)
+		files = modules(rows)
+		output = ROOT / "build/llvm/signatures.tsv"
+		output.parent.mkdir(parents=True, exist_ok=True)
 		output.write_bytes("".join("\t".join(row) + "\n" for row in rows).encode("ascii"))
+		args.output_dir.mkdir(parents=True, exist_ok=True)
+		for name, data in files.items():
+			(args.output_dir / f"{name}.xlls").write_bytes(data)
 	except (OSError, ValueError, AttributeError, subprocess.CalledProcessError) as error:
 		parser.exit(1, f"generate: {error}\n")
 

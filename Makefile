@@ -7,8 +7,8 @@ LIBLLVM ?=
 
 .PHONY: generate
 generate:
-	$(PYTHON) tools/generate.py --llvm-config "$(LLVM_CONFIG)" --library "$(LIBLLVM)"
+	$(PYTHON) tools/llvm/generate.py --llvm-config "$(LLVM_CONFIG)" --library "$(LIBLLVM)"
 
 .PHONY: test-generator
 test-generator:
-	LLVM_CONFIG="$(LLVM_CONFIG)" LIBLLVM="$(LIBLLVM)" $(PYTHON) tools/test_generate.py
+	LLVM_CONFIG="$(LLVM_CONFIG)" LIBLLVM="$(LIBLLVM)" $(PYTHON) tools/llvm/test_generate.py
