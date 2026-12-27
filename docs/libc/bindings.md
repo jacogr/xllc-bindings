@@ -7,42 +7,42 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ## Installed libc bindings
 
-The [maintained disk bindings](../../bindings) cover the compiler's libc and POSIX dependencies plus the original disk functions. Each header has one self-contained source. The compiler resolves `<sys/stat.h>` as `sys/stat.h.xlls` relative to the bindings directory. The bootstrap and native compiler share these declarations through explicit brace imports. Building the compiler needs neither installed bindings nor system header parsing.
+The [maintained disk bindings](../../bindings/libc) cover the compiler's libc and POSIX dependencies plus the original disk functions. Each header has one self-contained source. The compiler resolves `<sys/stat.h>` as `sys/stat.h.xlls` relative to the bindings directory. The bootstrap and native compiler share these declarations through explicit brace imports. Building the compiler needs neither installed bindings nor system header parsing.
 
 | Header | Functions exposed to callers |
 |---|---|
-| [arpa/inet.h](../../bindings/arpa/inet.h.xlls) | inet_pton, inet_ntop and text buffer capacities |
-| [sys/socket.h](../../bindings/sys/socket.h.xlls) | Socket descriptors, addresses, options, transfers and shutdown |
-| [netdb.h](../../bindings/netdb.h.xlls) | getaddrinfo, freeaddrinfo, getnameinfo, gai_strerror, %Addrinfo and conversion flags and errors |
-| [netinet/in.h](../../bindings/netinet/in.h.xlls) | %SockaddrIn, %SockaddrIn6, IPPROTO_TCP and IPPROTO_UDP |
-| [dlfcn.h](../../bindings/dlfcn.h.xlls) | dlopen, dlsym, dlerror, dlclose, %DlHandle and loader flags |
-| [sys/mman.h](../../bindings/sys/mman.h.xlls) | Memory mapping, page protection, synchronization, locking and advice |
-| [semaphore.h](../../bindings/semaphore.h.xlls) | Named semaphore operations and glibc unnamed semaphores |
-| [pthread.h](../../bindings/pthread.h.xlls) | pthread_create, pthread_join, pthread_detach, pthread_equal, pthread_self and reader-writer locks |
-| [locale.h](../../bindings/locale.h.xlls) | setlocale, localeconv and the six C11 category constants |
-| [ctype.h](../../bindings/ctype.h.xlls) | C11 narrow character predicates and case conversions |
-| [wchar.h](../../bindings/wchar.h.xlls) | Wide character limits, strings, memory, numeric parsing and multibyte conversions |
-| [wctype.h](../../bindings/wctype.h.xlls) | C11 wide character predicates, case conversions, named classes and transformations, plus `&WEOF` |
-| [stdlib.h](../../bindings/stdlib.h.xlls) | malloc, calloc, realloc, aligned_alloc, free, exit, getenv, unsetenv, realpath, mkstemp, mkdtemp, atoi, atol, atoll, strtol, strtoll, strtoul, strtoull, atof, strtod, strtof |
-| [math.h](../../bindings/math.h.xlls) | Scalar trigonometry, hyperbolic functions, powers, logarithms, scaling, rounding, remainders, error and gamma functions, minimum and maximum, fused multiply-add, decomposition and NaN construction |
-| [inttypes.h](../../bindings/inttypes.h.xlls) | strtoimax, strtoumax |
-| [string.h](../../bindings/string.h.xlls) | C11 memory and string functions from §7.24, excluding optional Annex K |
-| [strings.h](../../bindings/strings.h.xlls) | ffs, strcasecmp, strncasecmp and the legacy bcmp, bcopy, bzero, index, rindex |
-| [stdio.h](../../bindings/stdio.h.xlls) | printf, fprintf, snprintf, puts, dprintf, fopen, fread, fwrite, fgets, fputs, fgetc, fputc, feof, clearerr, ferror, fclose, tmpfile, fileno, fseek, ftell, rewind, fflush, rename, scanf, fscanf, sscanf |
-| [unistd.h](../../bindings/unistd.h.xlls) | read, write, getpid, getppid, fork, dup, dup2, close, execvp, _exit, fsync, unlink, readlink, rmdir, link, lseek, access |
-| [dirent.h](../../bindings/dirent.h.xlls) | opendir, fdopendir, dirfd, readdir, rewinddir, telldir, seekdir, closedir |
-| [fcntl.h](../../bindings/fcntl.h.xlls) | open, fcntl, access modes and descriptor flags |
-| [sys/stat.h](../../bindings/sys/stat.h.xlls) | stat, %Stat.mode, S_IFMT, S_IFDIR, S_IFREG, futimens, utimensat |
-| [spawn.h](../../bindings/spawn.h.xlls) | posix_spawn, posix_spawnp, %SpawnAttr and %SpawnFileActions initialization and destruction, addclose, adddup2 |
-| [signal.h](../../bindings/signal.h.xlls) | raise, kill, signal and selected signal numbers |
-| [sys/wait.h](../../bindings/sys/wait.h.xlls) | wait, waitpid, WNOHANG, WUNTRACED, WCONTINUED |
-| [sys/time.h](../../bindings/sys/time.h.xlls) | gettimeofday, getitimer, setitimer, utimes and interval timer identifiers |
-| [time.h](../../bindings/time.h.xlls) | clock, clock_gettime, clock_getres, timespec_get, clock identifiers, time, difftime, gmtime, localtime, gmtime_r, localtime_r, mktime, strftime |
-| [float.h](../../bindings/float.h.xlls) | float and double limits, plus integer metadata for all three precisions |
-| [limits.h](../../bindings/limits.h.xlls) | integer bounds, CHAR_BIT and MB_LEN_MAX |
-| [errno.h](../../bindings/errno.h.xlls) | errno_location and shared error codes |
-| [mach-o/dyld.h](../../bindings/mach-o/dyld.h.xlls) | _NSGetExecutablePath on Darwin |
-| [mach/mach_time.h](../../bindings/mach/mach_time.h.xlls) | mach_absolute_time on Darwin |
+| [arpa/inet.h](../../bindings/libc/arpa/inet.h.xlls) | inet_pton, inet_ntop and text buffer capacities |
+| [sys/socket.h](../../bindings/libc/sys/socket.h.xlls) | Socket descriptors, addresses, options, transfers and shutdown |
+| [netdb.h](../../bindings/libc/netdb.h.xlls) | getaddrinfo, freeaddrinfo, getnameinfo, gai_strerror, %Addrinfo and conversion flags and errors |
+| [netinet/in.h](../../bindings/libc/netinet/in.h.xlls) | %SockaddrIn, %SockaddrIn6, IPPROTO_TCP and IPPROTO_UDP |
+| [dlfcn.h](../../bindings/libc/dlfcn.h.xlls) | dlopen, dlsym, dlerror, dlclose, %DlHandle and loader flags |
+| [sys/mman.h](../../bindings/libc/sys/mman.h.xlls) | Memory mapping, page protection, synchronization, locking and advice |
+| [semaphore.h](../../bindings/libc/semaphore.h.xlls) | Named semaphore operations and glibc unnamed semaphores |
+| [pthread.h](../../bindings/libc/pthread.h.xlls) | pthread_create, pthread_join, pthread_detach, pthread_equal, pthread_self and reader-writer locks |
+| [locale.h](../../bindings/libc/locale.h.xlls) | setlocale, localeconv and the six C11 category constants |
+| [ctype.h](../../bindings/libc/ctype.h.xlls) | C11 narrow character predicates and case conversions |
+| [wchar.h](../../bindings/libc/wchar.h.xlls) | Wide character limits, strings, memory, numeric parsing and multibyte conversions |
+| [wctype.h](../../bindings/libc/wctype.h.xlls) | C11 wide character predicates, case conversions, named classes and transformations, plus `&WEOF` |
+| [stdlib.h](../../bindings/libc/stdlib.h.xlls) | malloc, calloc, realloc, aligned_alloc, free, exit, getenv, unsetenv, realpath, mkstemp, mkdtemp, atoi, atol, atoll, strtol, strtoll, strtoul, strtoull, atof, strtod, strtof |
+| [math.h](../../bindings/libc/math.h.xlls) | Scalar trigonometry, hyperbolic functions, powers, logarithms, scaling, rounding, remainders, error and gamma functions, minimum and maximum, fused multiply-add, decomposition and NaN construction |
+| [inttypes.h](../../bindings/libc/inttypes.h.xlls) | strtoimax, strtoumax |
+| [string.h](../../bindings/libc/string.h.xlls) | C11 memory and string functions from §7.24, excluding optional Annex K |
+| [strings.h](../../bindings/libc/strings.h.xlls) | ffs, strcasecmp, strncasecmp and the legacy bcmp, bcopy, bzero, index, rindex |
+| [stdio.h](../../bindings/libc/stdio.h.xlls) | printf, fprintf, snprintf, puts, dprintf, fopen, fread, fwrite, fgets, fputs, fgetc, fputc, feof, clearerr, ferror, fclose, tmpfile, fileno, fseek, ftell, rewind, fflush, rename, scanf, fscanf, sscanf |
+| [unistd.h](../../bindings/libc/unistd.h.xlls) | read, write, getpid, getppid, fork, dup, dup2, close, execvp, _exit, fsync, unlink, readlink, rmdir, link, lseek, access |
+| [dirent.h](../../bindings/libc/dirent.h.xlls) | opendir, fdopendir, dirfd, readdir, rewinddir, telldir, seekdir, closedir |
+| [fcntl.h](../../bindings/libc/fcntl.h.xlls) | open, fcntl, access modes and descriptor flags |
+| [sys/stat.h](../../bindings/libc/sys/stat.h.xlls) | stat, %Stat.mode, S_IFMT, S_IFDIR, S_IFREG, futimens, utimensat |
+| [spawn.h](../../bindings/libc/spawn.h.xlls) | posix_spawn, posix_spawnp, %SpawnAttr and %SpawnFileActions initialization and destruction, addclose, adddup2 |
+| [signal.h](../../bindings/libc/signal.h.xlls) | raise, kill, signal and selected signal numbers |
+| [sys/wait.h](../../bindings/libc/sys/wait.h.xlls) | wait, waitpid, WNOHANG, WUNTRACED, WCONTINUED |
+| [sys/time.h](../../bindings/libc/sys/time.h.xlls) | gettimeofday, getitimer, setitimer, utimes and interval timer identifiers |
+| [time.h](../../bindings/libc/time.h.xlls) | clock, clock_gettime, clock_getres, timespec_get, clock identifiers, time, difftime, gmtime, localtime, gmtime_r, localtime_r, mktime, strftime |
+| [float.h](../../bindings/libc/float.h.xlls) | float and double limits, plus integer metadata for all three precisions |
+| [limits.h](../../bindings/libc/limits.h.xlls) | integer bounds, CHAR_BIT and MB_LEN_MAX |
+| [errno.h](../../bindings/libc/errno.h.xlls) | errno_location and shared error codes |
+| [mach-o/dyld.h](../../bindings/libc/mach-o/dyld.h.xlls) | _NSGetExecutablePath on Darwin |
+| [mach/mach_time.h](../../bindings/libc/mach/mach_time.h.xlls) | mach_absolute_time on Darwin |
 
 On Darwin, use `&import <mach/mach_time.h> { @mach_absolute_time }` to [sample uptime ticks](../../tests/libc/native/mach_time.xlls). Subtract two unsigned 64-bit samples to measure an interval excluding sleep. The units are hardware ticks. Converting to nanoseconds requires the timebase ratio, which this binding omits. Both glibc Linux targets retain the header key and reject the selective import. For a clock with seconds and nanoseconds, see `@clock_gettime` in `<time.h>`.
 
@@ -52,7 +52,7 @@ Use `i32` for the C `int` exponent in `ldexp` and `scalbn` and for the result of
 
 Use a separate writable `i32` slot for the exponent from `@frexp` or `@frexpf` and for the quotient bits from `@remquo` or `@remquof`. Match the integral output of `@modf` to a `double` slot and `@modff` to a `float` slot. Pass the address with `&addr(~slot)`. Both `@nan` and `@nanf` accept a protected NUL-terminated tag. The host chooses how to interpret it.
 
-On glibc Linux link with `xllc build main.xlls -I "${BINDINGS_DIR:-bindings}" -o main -lm`. Put `-lm` after any other inputs that reference math functions. On Darwin use `xllc build main.xlls -I "${BINDINGS_DIR:-bindings}" -o main`. Clang links libSystem by default. If Clang cannot find the SDK, set `export SDKROOT="$(xcrun --show-sdk-path)"`. Importing a header does not add libraries to the link command.
+On glibc Linux link with `xllc build main.xlls -I "${BINDINGS_DIR:-bindings/libc}" -o main -lm`. Put `-lm` after any other inputs that reference math functions. On Darwin use `xllc build main.xlls -I "${BINDINGS_DIR:-bindings/libc}" -o main`. Clang links libSystem by default. If Clang cannot find the SDK, set `export SDKROOT="$(xcrun --show-sdk-path)"`. Importing a header does not add libraries to the link command.
 
 Pass a NUL-terminated, nonempty name without `=` to `@unsetenv`. Removing an absent variable succeeds. Check for -1 on failure. Copy any borrowed `@getenv` values before changing the environment.
 

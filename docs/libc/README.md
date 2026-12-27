@@ -16,18 +16,11 @@ at revision `23946a97b9c669dd03e8da684b5883e0f80ddd6b`. See the
 [original history](https://github.com/jacogr/xllc-bindings-libc/commits/23946a97b9c669dd03e8da684b5883e0f80ddd6b/)
 for authorship and review. All 32 provider paths, modes and contents match
 the original `bindings/` tree `7eb67c9afd3199d8813a441dfa547d7cec13c880`.
-Both license texts are identical. The LLVM and web modules share this
-directory root and are excluded from libc discovery.
-
-To compare the imported paths, modes and blob IDs with the original repository,
-set `LIBC_SOURCE` to a checkout containing the pinned revision and run from the
-consolidated repository root at the migration commit.
+Both license texts are identical. To check the entire imported directory
+against that tree, run the following command at the layout revision.
 
 ```sh
-mkdir -p build/libc
-git -C "$LIBC_SOURCE" ls-tree -r 23946a97b9c669dd03e8da684b5883e0f80ddd6b:bindings >build/libc/original.txt
-git ls-tree -r HEAD:bindings | awk '$4 !~ /^(llvm|web)\//' >build/libc/imported.txt
-cmp build/libc/original.txt build/libc/imported.txt
+git rev-parse HEAD:bindings/libc
 ```
 
 ## Use the catalogue
@@ -43,22 +36,22 @@ define i32 @main() {
 }
 ```
 
-Pass the `bindings` directory to `-I`. Each filename mirrors the logical header,
+Pass the `bindings/libc` directory to `-I`. Each filename mirrors the logical header,
 including the `.h` and any subdirectories. For example, `<stdio.h>` uses
-[`stdio.h.xlls`](../../bindings/stdio.h.xlls) and `<sys/stat.h>` uses
-[`sys/stat.h.xlls`](../../bindings/sys/stat.h.xlls). Use nightly `0.0.261226.1146-a27e60c`
+[`stdio.h.xlls`](../../bindings/libc/stdio.h.xlls) and `<sys/stat.h>` uses
+[`sys/stat.h.xlls`](../../bindings/libc/sys/stat.h.xlls). Use nightly `0.0.261226.1146-a27e60c`
 or later so the compiler resolves headers from these paths alone.
 
 From this checkout, build the example and link against the host libc.
 
 ```sh
-"$XLLC" build build/libc/hello.xlls -I "$PWD/bindings" -o build/libc/hello.bc
+"$XLLC" build build/libc/hello.xlls -I "$PWD/bindings/libc" -o build/libc/hello.bc
 "$LLVM_BIN/clang" build/libc/hello.bc -o build/libc/hello
 build/libc/hello
 ```
 
 On macOS, supply `-isysroot "$(xcrun --show-sdk-path)"` to Clang if it needs the SDK path.
-From another project, pass the absolute path to this repository's `bindings` directory.
+From another project, pass the absolute path to this repository's `bindings/libc` directory.
 
 ## Verify the catalogue
 

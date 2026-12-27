@@ -12,8 +12,7 @@ on:
       - 'tools/libc/**'
       - 'tests/libc/**'
       - 'examples/libc/**'
-      - 'bindings/*.h.xlls'
-      - 'bindings/**/*.h.xlls'
+      - 'bindings/libc/**'
       - '!**/*.md'
   push:
     branches: [master]
@@ -24,8 +23,7 @@ on:
       - 'tools/libc/**'
       - 'tests/libc/**'
       - 'examples/libc/**'
-      - 'bindings/*.h.xlls'
-      - 'bindings/**/*.h.xlls'
+      - 'bindings/libc/**'
       - '!**/*.md'
   workflow_dispatch:
     inputs:

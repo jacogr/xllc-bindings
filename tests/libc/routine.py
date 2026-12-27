@@ -17,8 +17,8 @@ class RoutineProbes(unittest.TestCase):
 		"""Give each mutation an isolated catalogue and leave maintained sources intact."""
 		temp = tempfile.TemporaryDirectory(dir="build/libc")
 		self.addCleanup(temp.cleanup)
-		self.root = Path(temp.name).resolve() / "bindings"
-		shutil.copytree(libc_tests.directory, self.root, ignore=shutil.ignore_patterns("web", "llvm"))
+		self.root = Path(temp.name).resolve() / "bindings/libc"
+		shutil.copytree(libc_tests.directory, self.root)
 		self.header = self.root / "sched.h.xlls"
 		shutil.copyfile("tests/libc/fixtures/sched.h.xlls", self.header)
 		scope = patch.object(libc_tests, "directory", self.root)

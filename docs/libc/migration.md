@@ -17,7 +17,7 @@ source bytes and both licenses against Git objects. The [consolidated snapshot](
 including removal of legacy binding markers, so this historical check no longer matches it. Regular verification needs only the compiler executable.
 
 The current catalogue appends `.xlls` to the complete header path. For example,
-the original `bindings/sys/stat.xlls` is now `bindings/sys/stat.h.xlls`.
+the original `bindings/sys/stat.xlls` is now `bindings/libc/sys/stat.h.xlls`.
 Directory consumers keep `&import <sys/stat.h>` unchanged. The snapshot
 comparison translates the old filenames and still requires exact source bytes.
 The audit derives keys by stripping only the final `.xlls`. The compiler uses
