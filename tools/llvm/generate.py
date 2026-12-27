@@ -193,6 +193,7 @@ def modules(rows):
 
 def main():
 	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument("--verify", action="store_true", help="compare generated modules without writing")
 	parser.add_argument("--selection", type=Path, default=Path(__file__).with_name("selection.toml"))
 	parser.add_argument("--output-dir", type=Path, default=ROOT / "bindings/llvm")
 	parser.add_argument("--llvm-config", default="llvm-config")
@@ -201,6 +202,15 @@ def main():
 	try:
 		rows = signatures(args.selection, args.library, args.llvm_config)
 		files = modules(rows)
+		if args.verify:
+			expected = {args.output_dir / f"{name}.xlls": data for name, data in files.items()}
+			paths = expected.keys() | set(args.output_dir.glob("*.xlls"))
+			for path in sorted(paths):
+				if path not in expected:
+					raise ValueError(f"unexpected module {path}")
+				if not path.is_file() or path.read_bytes() != expected[path]:
+					raise ValueError(f"{path} missing or stale, run make generate")
+			return
 		output = ROOT / "build/llvm/signatures.tsv"
 		output.parent.mkdir(parents=True, exist_ok=True)
 		output.write_bytes("".join("\t".join(row) + "\n" for row in rows).encode("ascii"))

@@ -83,6 +83,33 @@ before requesting declarations. It reads each symbol and function type from
 LLVM, omitting version-dependent attributes. The sample tests check repeated
 generation and reject invalid inputs without constructing declarations.
 
+## Testing the LLVM modules
+
+Use Make, Python 3.11+ (standard library), a verified
+[XLLC nightly](https://github.com/jacogr/xllc/releases/tag/nightly-0.0.261226.2301-a95ee16)
+and Clang. Set `XLLC` to the verified binary or put `xllc` on your path.
+
+```sh
+make test XLLC=/path/to/xllc CLANG=/path/to/clang
+```
+
+This tests the committed modules without loading libLLVM or regenerating files.
+`xllc test` executes the selective consumer in [calls.xlls](tests/llvm/calls.xlls).
+The remaining checks use `xllc check` to verify all 161 calls in
+`build/llvm/all.xlls` and reject a read-only destination and a runtime immediate.
+The two trap calls are compile-only.
+
+With the generation prerequisites above, run `make verify` for a read-only
+byte comparison of the five modules. It also detects missing and unexpected
+module files. Use `make generate` to refresh reviewed declarations.
+
+[CI](.github/workflows/llvm.yml) runs on pull requests and pushes to master.
+It verifies the pinned archive SHA-256 and compiler version before testing
+nightly `0.0.261226.2301-a95ee16` on Linux x86-64 with Clang 21 and Darwin
+arm64 with Clang 22. Darwin also runs regeneration checks and generator tests
+with LLVM 22.1.8. When updating the nightly, update both platform digests
+alongside the version.
+
 ## License
 
 Choose either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
