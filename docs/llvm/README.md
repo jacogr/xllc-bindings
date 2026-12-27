@@ -40,18 +40,28 @@ Copy and move accept a read-only source through `ptr(&const)`. The destination
 must be writable. LLVM enforces the constant flags documented beside the
 memory, leading/trailing zero count and absolute value declarations.
 
-The 30 overflow declarations return literal aggregates. Use a native call and
-`extractvalue` to read the result or overflow flag.
+The arithmetic module requires XLLC [`ed6c8c97`](https://github.com/jacogr/xllc/commit/ed6c8c97c8d00a614b592681e5f86455154da94a)
+or later, first available in verified nightly `0.0.261227.1138-ed6c8c9`.
+Signed and unsigned add, subtract and multiply share the result
+`%Overflow = &alias<T> { value: T, overflow: i1 }` across i8, i16, i32, i64 and i128.
+Import just the intrinsic to read its fields. Select `%Overflow` too if you
+want to write the type explicitly.
 
 ```llvm
 &import <llvm/arithmetic> { @llvm.sadd.with.overflow.i32 }
 
 define i32 @main() {
-    %pair = call { i32, i1 } @llvm.sadd.with.overflow.i32(i32 40, i32 2)
-    %sum = extractvalue { i32, i1 } %pair, 0
-    &ret %sum
+    %pair = @llvm.sadd.with.overflow.i32(40, 2)
+    &if %pair/overflow { &ret 1 }
+    &ret %pair/value
 }
 ```
+
+The LLVM result remains `{ i32, i1 }`. Existing native declarations and calls
+keep their literal types. For example, `extractvalue { i32, i1 } %pair, 0`
+reads the same value as `%pair/value`. Run
+`xllc inspect bindings/llvm/arithmetic.xlls --symbol @llvm.sadd.with.overflow.i32 --json`
+to see the applied spelling, LLVM layout and both field ordinals.
 
 ## Generating LLVM intrinsic signatures
 
@@ -141,7 +151,7 @@ libLLVM. The existing `bswap` policy still excludes i8.
 ## Testing the LLVM modules
 
 Use Make, Python 3.11+ (standard library), a verified
-[XLLC nightly](https://github.com/jacogr/xllc/releases/tag/nightly-0.0.261226.2301-a95ee16)
+[XLLC nightly](https://github.com/jacogr/xllc/releases/tag/nightly-0.0.261227.1138-ed6c8c9)
 and Clang. Set `XLLC` to the verified binary or put `xllc` on your path.
 
 ```sh
@@ -150,7 +160,8 @@ make test-llvm XLLC=/path/to/xllc CLANG=/path/to/clang
 
 This tests the committed modules without loading libLLVM or regenerating files.
 `xllc test` executes the selective consumer in [calls.xlls](../../tests/llvm/calls.xlls).
-The remaining checks use `xllc check` to verify all 161 calls in
+The remaining checks inspect all 30 overflow results and verify that the
+literal declarations still agree. They use `xllc check` to verify all 161 calls in
 `build/llvm/all.xlls` and reject a read-only destination and a runtime immediate.
 The two trap calls are compile-only.
 

@@ -3,7 +3,10 @@
 
 &import <llvm/bit> { @llvm.ctpop.i64 }
 &import <llvm/math> { @llvm.fabs.f64 }
-&import <llvm/arithmetic> { @llvm.sadd.sat.i8, @llvm.sadd.with.overflow.i8 }
+&import <llvm/arithmetic> {
+	@llvm.sadd.sat.i8, @llvm.sadd.with.overflow.i8,
+	@llvm.usub.with.overflow.i16, @llvm.umul.with.overflow.i64
+}
 &import <llvm/memory> { @llvm.memcpy.p0.p0.i64, @llvm.memmove.p0.p0.i32, @llvm.memset.p0.i64 }
 
 ; Exercise ordinary shorthand calls across three modules.
@@ -23,6 +26,21 @@
 	%overflow = extractvalue { i8, i1 } %pair, 1
 	&try icmp eq i8 %sum, -128
 	&try %overflow
+}
+
+; Select only the functions. The result carries both field names.
+&test "labelled overflow results" {
+	%sum = @llvm.sadd.with.overflow.i8(127, 1)
+	&try icmp eq i8 %sum/value, -128
+	&try %sum/overflow
+	%difference = @llvm.usub.with.overflow.i16(0, 1)
+	&try icmp eq i16 %difference/value, -1
+	&try %difference/overflow
+	%product = @llvm.umul.with.overflow.i64(6, 7)
+	&try icmp eq i64 %product/value, 42
+	&try icmp eq i1 %product/overflow, false
+	%raw = extractvalue { i64, i1 } %product, 0
+	&try icmp eq i64 %raw, %product/value
 }
 
 ; Copy from a typed read-only source.

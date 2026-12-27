@@ -19,6 +19,7 @@ def probe():
 		path = Path("bindings/llvm") / f"{module}.xlls"
 		names = []
 		calls = []
+		native = []
 		for line in path.read_text().splitlines():
 			if not line.startswith("declare "):
 				continue
@@ -27,6 +28,11 @@ def probe():
 				raise ValueError(f"{path}: unexpected declaration {line}")
 			result, name, params = match.groups()
 			names.append(name)
+			if ".with.overflow." in name:
+				# A selective consumer can retain its original literal declaration.
+				width = name.rsplit(".", 1)[1]
+				result = f"{{ {width}, i1 }}"
+				native.append(f"declare {result} {name}({width}, {width})")
 			operands = []
 			for typ in params.replace("ptr(&const)", "ptr").split(", "):
 				if typ:
@@ -36,8 +42,27 @@ def probe():
 		if len(names) != count or len(set(names)) != count:
 			raise ValueError(f"{path}: expected {count} distinct declarations")
 		source.append(f"&import <llvm/{module}> {{ {', '.join(names)} }}")
+		source.extend(native)
 		source.extend([f"define void @probe.{module}() {{", *calls, "\t&ret", "}"])
 	return "\n".join(source) + "\n"
+
+
+def check_overflow(compiler):
+	"""Check concrete views independently of the consumer's literal declarations."""
+	output = subprocess.check_output([compiler, "inspect", "bindings/llvm/arithmetic.xlls", "--json"])
+	rows = json.loads(output)["declarations"]
+	results = {row["name"]: row["return"] for row in rows if ".with.overflow." in row["name"]}
+	if len(results) != 30:
+		raise SystemExit(f"expected 30 overflow declarations, got {len(results)}")
+	for op in ("sadd", "uadd", "ssub", "usub", "smul", "umul"):
+		for width in ("i8", "i16", "i32", "i64", "i128"):
+			name = f"@llvm.{op}.with.overflow.{width}"
+			result = results[name]
+			fields = [(field["name"], field["ordinal"], field["llvm"]) for field in result["fields"]]
+			if (result["spelling"] != f"%Overflow({width})" or result["llvm"] != f"{{ {width}, i1 }}"
+					or fields != [("value", 0, width), ("overflow", 1, "i1")]):
+				raise SystemExit(f"{name}: unexpected result {result}")
+	print("PASS 30 labelled overflow results")
 
 
 def rejected(compiler, fixture, code, detail):
@@ -53,6 +78,7 @@ def rejected(compiler, fixture, code, detail):
 
 if __name__ == "__main__":
 	compiler = sys.argv[1]
+	check_overflow(compiler)
 	path = Path("build/llvm/all.xlls")
 	path.parent.mkdir(parents=True, exist_ok=True)
 	path.write_text(probe())

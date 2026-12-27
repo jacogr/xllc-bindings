@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import inventory
-from generate import ROOT, signatures, suggestions, validate
+from generate import ROOT, modules, signatures, suggestions, validate
 
 
 class GeneratorTests(unittest.TestCase):
@@ -42,6 +42,18 @@ plain = ["trap"]
 					("control", "llvm.trap", "void ()"),
 				],
 			)
+
+	def test_overflow_alias(self):
+		rows = [
+			("arithmetic", "llvm.sadd.with.overflow.i8", "{ i8, i1 } (i8, i8)"),
+			("arithmetic", "llvm.umul.with.overflow.i128", "{ i128, i1 } (i128, i128)"),
+		]
+		source = modules(rows)["arithmetic"]
+		self.assertEqual(source.count(b"%Overflow = &alias<T> { value: T, overflow: i1 }"), 1)
+		self.assertIn(b"declare %Overflow(i8) @llvm.sadd.with.overflow.i8(i8, i8)", source)
+		self.assertIn(b"declare %Overflow(i128) @llvm.umul.with.overflow.i128(i128, i128)", source)
+		with self.assertRaisesRegex(ValueError, "unexpected overflow signature"):
+			modules([("arithmetic", "llvm.sadd.with.overflow.i8", "{ i8, i8 } (i8, i8)")])
 
 	def test_reject_before_loading(self):
 		for text, reason in [
