@@ -556,48 +556,12 @@ def native_c_bindings():
 	native = tools["SOURCE"]["native_profile"]()
 	for host, arch in tools["SOURCE"]["PROFILES"]:
 		# Audit every supported selection, then compile only for this machine.
-		exports = {("errno.h", "@__error" if host == "darwin" else "@__errno_location"): "@errno_location"}
-		if host == "linux":
-			# All glibc scanner redirects must preserve their portable names.
-			for scanner in ("scanf", "fscanf", "sscanf"):
-				exports["stdio.h", "@__isoc99_" + scanner] = "@" + scanner
+		exports = abi["aliases"](host)
 		origins = {}
 		reviewed = {key: {} for key in headers}
-		omissions = {("errno.h", "errno"), ("limits.h", "CHAR_MIN"), ("limits.h", "CHAR_MAX")} | {("sys/wait.h", name)
-			for name in [*abi["WAIT_MACROS"], "waitid"]}
-		# Require reasons for deferred spawn configuration.
-		omissions.update(("spawn.h", name) for name in abi["SPAWN_DEFERRED"])
-		# Omit pointer sentinels and the separate signal action record.
-		omissions.update(("signal.h", name) for name in [*abi["SIGNAL_SENTINELS"], "sigaction"])
-		# The fixed-format string conversions lack an explicit output capacity.
-		omissions.update(("time.h", name) for name in ("asctime", "ctime", "asctime_r", "ctime_r"))
-		# Rounding mode is dynamic and long double precision varies within Linux.
-		omissions.update(("float.h", name) for name in ("FLT_ROUNDS",
-			"LDBL_MAX", "LDBL_MIN", "LDBL_TRUE_MIN", "LDBL_EPSILON"))
-		# Long double arguments and results require target selection beyond OS guards.
-		omissions.update(("math.h", name + "l") for name in abi["MATH"])
-		# Every nexttoward variant takes a long double direction, even nexttowardf.
-		omissions.update(("math.h", name) for name in ("nexttoward", "nexttowardf", "nexttowardl"))
-		omissions.update(("math.h", name) for name in abi["MATH_MACROS"])
-		# Unbounded output and va_list forwarding are deliberate coverage gaps.
-		omissions.update(("stdio.h", name) for name in
-			("sprintf", "vprintf", "vfprintf", "vsnprintf", "vsprintf", "vscanf", "vfscanf", "vsscanf"))
-		# Only glibc declares the scheduling operations and lacks the dyld query.
-		linux_only = {("spawn.h", "posix_spawnattr_" + op + field)
-			for op in ("get", "set") for field in ("schedparam", "schedpolicy")}
-		linux_only.update({("mach-o/dyld.h", "_NSGetExecutablePath"), ("semaphore.h", "sem_timedwait")})
-		if host == "linux":
-			# Keep these omissions mandatory on their original host.
-			omissions.update(linux_only)
-		omissions.update(("fcntl.h", name) for name in abi["fcntl_omissions"](host))
 		requests = []
 		alias_refs = {}
-		# Only Darwin includes the descriptor path command.
-		flags = abi["FCNTL_FLAGS"] + (["F_GETPATH"] if host == "darwin" else [])
-		# Explicit types preserve non-int constants and missing-name diagnostics.
-		required = {**abi["INTEGER_CONSTANTS"], "fcntl.h": {("int", 32): flags}}
-		wide = "unsigned int" if (host, arch) == ("linux", "aarch64") else "int"
-		required["wchar.h"] = {(wide, 32): ["WCHAR_MIN", "WCHAR_MAX"]}
+		required = abi["required_constants"](host, arch)
 		if required.keys() - headers.keys():
 			# Losing a constant-only header also removes every opportunity to probe it.
 			sys.exit(f"native_c_bindings: missing constant headers {required.keys() - headers.keys()}")
@@ -676,80 +640,25 @@ def native_c_bindings():
 		if exports:
 			# The physical functions may still link after losing their public aliases.
 			sys.exit(f"native_c_bindings: missing {host} aliases {exports}")
-		for key, names in abi["NATIVE_REQUIRED"].items():
+		for key, names in abi["required_functions"](host).items():
 			# Missing names cannot be detected by inspecting only the functions that remain.
 			missing = names - reviewed.get(key, {}).keys()
 			if missing:
 				sys.exit(f"native_c_bindings: {host} missing {key} {sorted(missing)}")
-		omissions.update(("dlfcn.h", name) for name in ("RTLD_DEFAULT", "RTLD_NEXT"))
-		omissions.add(("sys/mman.h", "MAP_FAILED"))
-		for name in ("shm_open", "shm_unlink"):
-			# Keep named shared memory separate from descriptor-backed mappings.
-			if ("sys/mman.h", name) not in skips:
-				sys.exit(f"native_c_bindings: {host} missing {name} deferral")
-		# Mach ticks have no Linux export, even though the catalogue key exists.
-		mach = "mach/mach_time.h"
+		omissions = abi["omissions"](host)
+		mach = abi["MACH"]
 		if host == "darwin":
-			# Require the native entry point and reasons for the other clock APIs.
-			if "mach_absolute_time" not in reviewed[mach]:
-				sys.exit("native_c_bindings: missing Darwin tick sample")
-			for name in abi["PILOTS"][mach]:
-				# Keep every unbound SDK operation accounted for.
-				if name not in reviewed[mach] and (mach, name) not in skips:
-					sys.exit(f"native_c_bindings: missing Mach clock omission for {name}")
-		else:
-			# No Mach SDK header is available for a native Clang probe on Linux.
-			if reviewed.pop(mach) or (mach, "mach_absolute_time") not in skips:
-				sys.exit("native_c_bindings: expected Mach clock omission on Linux")
-		omissions.add(("semaphore.h", "SEM_FAILED"))
-		if host == "darwin" and skips & linux_only:
-			# New omissions must not hide a misplaced platform guard.
-			sys.exit(f"native_c_bindings: misplaced Linux omissions {skips & linux_only}")
-		for name in abi["UNNAMED_SEMAPHORES"]:
-			# Only glibc supports the unnamed lifecycle and count query.
-			if host == "linux" and name not in reviewed["semaphore.h"]:
-				sys.exit(f"native_c_bindings: missing Linux {name}")
-			if host == "darwin" and ("semaphore.h", name) not in skips:
-				sys.exit(f"native_c_bindings: missing Darwin {name} deferral")
-		omissions.update(("arpa/inet.h", name) for name in abi["BYTE_ORDER"])
-		for name in ("gethostbyname", "gethostbyaddr"):
-			# Preserve the legacy hostent deferrals.
-			if ("netdb.h", name) not in skips:
-				sys.exit(f"native_c_bindings: {host} missing {name} deferral")
-		for name in (*abi["SYNC_DEFERRED"], "pthread_attr_init", "pthread_attr_destroy", "pthread_exit", "pthread_cancel"):
-			# Preserve thread and synchronization deferrals.
-			if ("pthread.h", name) not in skips:
-				sys.exit(f"native_c_bindings: {host} missing {name} deferral")
-		for name in ("sendmsg", "recvmsg"):
-			# Require an explicit deferral until the message records are available.
-			if ("sys/socket.h", name) not in skips:
-				sys.exit(f"native_c_bindings: {host} missing {name} deferral")
-		for name in abi["LEGACY_INET"]:
-			# Preserve the two legacy deferrals independently of the shipped declarations.
-			if ("arpa/inet.h", name) not in skips:
-				sys.exit(f"native_c_bindings: {host} missing {name} deferral")
-		omissions.update(("wchar.h", name) for name in abi["WIDE_MACROS"])
-		for name in abi["WIDE_DEFERRED"]:
-			# Account for every omitted wide function in both active catalogues.
-			if ("wchar.h", name) not in skips:
-				sys.exit(f"native_c_bindings: {host} missing {name} deferral")
-		for name in abi["STAT_DEFERRED"]:
-			# Require an explanation for every layout or mode argument deferral.
-			if ("sys/stat.h", name) not in skips:
-				sys.exit(f"native_c_bindings: {host} missing {name} deferral")
-		for name in ("readdir_r", "scandir", "alphasort"):
-			# Keep the deferred directory APIs visible until their contracts are reviewed.
-			if ("dirent.h", name) not in skips:
-				sys.exit(f"native_c_bindings: {host} missing {name} deferral")
-		if ("stdlib.h", "strtold") not in skips:
-			# The Linux targets require different long double return types.
-			sys.exit(f"native_c_bindings: {host} missing strtold deferral")
+			# Require a reason only for Mach calls that remain unbound.
+			omissions.update((mach, name) for name in abi["PILOTS"][mach] if name not in reviewed[mach])
+			misplaced = skips & abi["LINUX_OMISSIONS"]
+			if misplaced:
+				sys.exit(f"native_c_bindings: misplaced Linux omissions {misplaced}")
+		elif reviewed.pop(mach, {}):
+			# There is no native Mach SDK header to probe on Linux.
+			sys.exit("native_c_bindings: expected Mach clock omission on Linux")
 		if omissions - skips:
 			# Additional reasoned omissions are allowed without editing the coverage floor.
 			sys.exit(f"native_c_bindings: {host} missing omissions {omissions - skips}")
-		if host == "darwin" and "_NSGetExecutablePath" not in reviewed.get("mach-o/dyld.h", {}):
-			# The executable path query has no Linux counterpart.
-			sys.exit("native_c_bindings: missing Darwin dyld query")
 		if (host, arch) != native:
 			# Only the native inventory can be linked on this runner.
 			continue
