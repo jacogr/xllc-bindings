@@ -1,0 +1,332 @@
+// Copyright (c) 2026 xllc contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+// Each module gets its own handles. Never recycle a released ID.
+export function createHost(getExports) {
+	const handles = new Map();
+	const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+	const encoder = new TextEncoder();
+	const contexts = new Set();
+	let next = 1;
+	let responseLimit = 16 * 1024 * 1024;
+	let timeoutMs = 30000;
+	let guard = false;
+	let lastError = null;
+	let disposed = false;
+
+	function own(value, dispose) {
+		if (disposed) throw new RangeError("Web host disposed");
+		if (value === null) return 0;
+		if (next > 0x7fffffff) throw new RangeError("Out of web handles");
+		const id = next++;
+		handles.set(id, { value, dispose });
+		return id;
+	}
+
+	function entry(id) {
+		const item = handles.get(id);
+		if (!item) throw new RangeError("Invalid web handle " + id);
+		return item;
+	}
+
+	// A memory growth can detach the previous buffer between imports.
+	function text(offset, length) {
+		const bytes = new Uint8Array(getExports().memory.buffer, offset >>> 0, length >>> 0);
+		return decoder.decode(bytes);
+	}
+
+	// Query with capacity zero, then retry with the required number of bytes.
+	function write(value, offset, capacity) {
+		if (value === null) return -1;
+		return writeBytes(encoder.encode(value), offset, capacity);
+	}
+
+	function writeBytes(bytes, offset, capacity) {
+		if (bytes.length <= (capacity >>> 0) && bytes.length) {
+			new Uint8Array(getExports().memory.buffer, offset >>> 0, bytes.length).set(bytes);
+		}
+		return bytes.length;
+	}
+
+	// An asynchronous import may outlive the caller's stack and memory view.
+	function copy(offset, length) {
+		return new Uint8Array(getExports().memory.buffer, offset >>> 0, length >>> 0).slice();
+	}
+
+	class RequestState {
+		done = false;
+		bytes = null;
+		object = null;
+		error = null;
+		http = 0;
+	}
+
+	function completed(id) {
+		const state = entry(id).value;
+		if (!(state instanceof RequestState) || !state.done) throw new RangeError("Expected a completed request");
+		return state;
+	}
+
+	function begin(token, start, cancel) {
+		if (typeof getExports().web_complete !== "function") throw new TypeError("Missing web_complete export");
+		const state = new RequestState();
+		const id = own(state, () => {
+			if (!state.done) cancel?.();
+		});
+
+		function finish(status, value) {
+			if (!handles.has(id)) return;
+			state.done = true;
+			if (status) state.error = String(value);
+			else if (typeof value === "string") state.bytes = encoder.encode(value);
+			else if (value instanceof Uint8Array) state.bytes = value;
+			else if (value !== undefined) state.object = value;
+			getExports().web_complete(token, id, status);
+		}
+
+		// Start within the gesture, but never reenter Wasm before returning the ID.
+		// Separate handlers prevent a trap in web_complete from causing a second call.
+		let result;
+		try {
+			result = start(state);
+		} catch (error) {
+			result = Promise.reject(error);
+		}
+		Promise.resolve(result).then(value => finish(0, value), error => finish(1, error));
+		return id;
+	}
+
+	// Limit decoded body bytes, even without an accurate Content-Length.
+	async function readBody(response, limit, signal) {
+		if (!response.body) return new Uint8Array();
+		const reader = response.body.getReader();
+		const cancel = () => reader.cancel().catch(() => {});
+		signal.addEventListener("abort", cancel, { once: true });
+		let bytes = new Uint8Array();
+		let size = 0;
+		try {
+			while (true) {
+				const { done, value } = await reader.read();
+				signal.throwIfAborted();
+				if (done) return bytes.subarray(0, size);
+				const end = size + value.byteLength;
+				if (end > limit) {
+					cancel();
+					throw new RangeError("Fetch response exceeds " + limit + " bytes");
+				}
+				if (end > bytes.length) {
+					const grown = new Uint8Array(Math.min(limit, Math.max(end, bytes.length * 2)));
+					grown.set(bytes);
+					bytes = grown;
+				}
+				bytes.set(value, size);
+				size = end;
+			}
+		} finally {
+			signal.removeEventListener("abort", cancel);
+			reader.releaseLock();
+		}
+	}
+
+	function download(token, url, body) {
+		const controller = new AbortController();
+		const { signal } = controller;
+		const limit = responseLimit;
+		const timeout = timeoutMs;
+		let timer;
+		async function transfer(state) {
+			const response = await fetch(url, {
+				method: body === undefined ? "GET" : "POST", body, signal
+			});
+			signal.throwIfAborted();
+			state.http = response.status;
+			return readBody(response, limit, signal);
+		}
+		return begin(token, state => {
+			// A single deadline covers headers and body. Also settle a stalled
+			// custom fetch implementation that ignores its AbortSignal.
+			const stopped = new Promise((_, reject) => {
+				signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+				timer = setTimeout(() => controller.abort(
+					new DOMException("Fetch deadline exceeded", "TimeoutError")), timeout);
+			});
+			return Promise.race([transfer(state), stopped]).finally(() => clearTimeout(timer));
+		}, () => {
+			clearTimeout(timer);
+			controller.abort();
+		});
+	}
+
+	function listen(id, type, callback) {
+		const target = entry(id).value;
+		const listener = own(callback, () => target.removeEventListener(type, callback));
+		try {
+			target.addEventListener(type, callback, { passive: false });
+		} catch (error) {
+			handles.delete(listener);
+			throw error;
+		}
+		return listener;
+	}
+
+	const api = {
+		// @webidl
+		web_try() {
+			lastError = null;
+			guard = true;
+		},
+		web_error_name(offset, capacity) {
+			return write(lastError?.name ?? null, offset, capacity);
+		},
+		web_error_message(offset, capacity) {
+			return write(lastError?.message ?? null, offset, capacity);
+		},
+		web_dispose() {
+			if (disposed) return;
+			disposed = true;
+			getExports = null;
+			lastError = null;
+			const active = [...handles.values()];
+			handles.clear();
+			for (const item of active) {
+				try { item.dispose?.(); } catch (error) { console.error(error); }
+			}
+			for (const context of contexts) {
+				try {
+					if (context.state !== "closed") context.close().catch(error => console.error(error));
+				} catch (error) { console.error(error); }
+			}
+			contexts.clear();
+		},
+		fetch_limits(bytes, milliseconds) {
+			if (bytes <= 0 || milliseconds <= 0) throw new RangeError("Fetch limits must be positive");
+			responseLimit = bytes;
+			timeoutMs = milliseconds;
+		},
+		request_bytes(id, offset, capacity) {
+			const bytes = completed(id).bytes;
+			return bytes === null ? -1 : writeBytes(bytes, offset, capacity);
+		},
+		request_error(id, offset, capacity) {
+			return write(completed(id).error, offset, capacity);
+		},
+		request_object(id) {
+			return own(completed(id).object);
+		},
+		fetch_get(url, length, token) {
+			return download(token, text(url, length));
+		},
+		fetch_post(url, length, data, size, token) {
+			return download(token, text(url, length), copy(data, size));
+		},
+		fetch_status(id) {
+			return completed(id).http;
+		},
+		audio_context() {
+			const context = new AudioContext();
+			contexts.add(context);
+			const forget = () => {
+				if (context.state !== "closed") return;
+				contexts.delete(context);
+				context.removeEventListener("statechange", forget);
+			};
+			context.addEventListener("statechange", forget);
+			return own(context);
+		},
+		release(id) {
+			if (!id) return;
+			entry(id).dispose?.();
+			handles.delete(id);
+		},
+		on_click(id, token) {
+			return listen(id, "click", () => getExports().click(token));
+		},
+		on_event(id, offset, length, token) {
+			return listen(id, text(offset, length), event => {
+				const borrowed = own(event);
+				try {
+					getExports().web_event(token, borrowed);
+				} finally {
+					handles.delete(borrowed);
+				}
+			});
+		},
+		request_frame(token) {
+			const frame = requestAnimationFrame(time => getExports().frame(token, time));
+			return own(frame, () => cancelAnimationFrame(frame));
+		},
+		set_timeout(token, delay) {
+			const timer = setTimeout(() => getExports().timer(token), delay);
+			return own(timer, () => clearTimeout(timer));
+		},
+		set_interval(token, delay) {
+			const timer = setInterval(() => getExports().timer(token), delay);
+			return own(timer, () => clearInterval(timer));
+		},
+		read_pixel(id, x, y, offset) {
+			const pixel = entry(id).value.getImageData(x, y, 1, 1).data;
+			new Uint8Array(getExports().memory.buffer, offset >>> 0, 4).set(pixel);
+		}
+	};
+
+	// Protect only the next call. Consume the flag before entering browser code
+	// so a nested callback cannot accidentally inherit the caller's guard.
+	const boundary = {
+		apply(method, receiver, args) {
+			if (disposed) throw new RangeError("Web host disposed");
+			if (!guard) return Reflect.apply(method, receiver, args);
+			guard = false;
+			try {
+				return Reflect.apply(method, receiver, args);
+			} catch (error) {
+				if (!(error instanceof DOMException)) throw error;
+				lastError = error;
+				return 0;
+			}
+		}
+	};
+	for (const name of Object.keys(api)) {
+		if (name !== "web_dispose") api[name] = new Proxy(api[name], boundary);
+	}
+	return api;
+}
+
+// Register shutdown before the first await. Navigation can happen during
+// instantiation, or synchronously inside the application's start function.
+export async function load(url, { signal } = {}) {
+	let instance;
+	const env = createHost(() => instance.exports);
+	function dispose() {
+		signal?.removeEventListener("abort", dispose);
+		env.web_dispose();
+	}
+	signal?.addEventListener("abort", dispose, { once: true });
+	try {
+		signal?.throwIfAborted();
+		({ instance } = await WebAssembly.instantiateStreaming(fetch(url, { signal }), { env }));
+		if (!signal?.aborted) instance.exports.start();
+		return dispose;
+	} catch (error) {
+		dispose();
+		throw error;
+	}
+}
+
+const script = typeof document !== "undefined" && [...document.querySelectorAll("script[data-wasm]")]
+	.find(element => element.src === import.meta.url);
+if (script) {
+	const lifetime = new AbortController();
+	window.addEventListener("pagehide", event => {
+		if (!event.persisted) lifetime.abort();
+	}, { signal: lifetime.signal });
+	try {
+		await load(script.dataset.wasm, { signal: lifetime.signal });
+	} catch (error) {
+		if (!lifetime.signal.aborted) {
+			lifetime.abort();
+			const status = document.querySelector("[data-wasm-status]");
+			if (status) status.textContent = "Load failed";
+			throw error;
+		}
+	}
+}
