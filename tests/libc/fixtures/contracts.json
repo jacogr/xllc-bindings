@@ -1,0 +1,58 @@
+{
+  "copyright": "Copyright (c) 2026 xllc contributors",
+  "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
+  "common": {
+    "signal": {"return": "ptr(void (i32))", "1": "ptr(void (i32))"},
+    "pthread_create": {"0": "ptr(%Pthread)", "1": "ptr(&const %PthreadAttr)", "2": "ptr(ptr (ptr))", "3": "ptr"},
+    "readdir": {"return": "ptr(&const i8)", "0": "ptr(%DIR)"},
+    "dlopen": {"return": "ptr(%DlHandle)", "0": "ptr(&const i8)", "1": "i32"},
+    "dlsym": {"return": "ptr", "0": "ptr(%DlHandle)", "1": "ptr(&const i8)"},
+    "dlclose": {"return": "i32", "0": "ptr(%DlHandle)"},
+
+    "posix_spawn": {
+      "0": "ptr(i32)", "1": "ptr(&const i8)", "2": "ptr(&const %SpawnFileActions)",
+      "3": "ptr(&const %SpawnAttr)", "4": "ptr(&const ptr)", "5": "ptr(&const ptr)"
+    },
+    "posix_spawnp": {
+      "0": "ptr(i32)", "1": "ptr(&const i8)", "2": "ptr(&const %SpawnFileActions)",
+      "3": "ptr(&const %SpawnAttr)", "4": "ptr(&const ptr)", "5": "ptr(&const ptr)"
+    },
+    "futimens": {"1": "ptr(&const)"},
+    "utimensat": {"1": "ptr(&const i8)", "2": "ptr(&const)"},
+
+    "getnameinfo": {"0": "ptr(&const)", "2": "ptr(i8)", "4": "ptr(i8)"},
+    "socketpair": {"3": "ptr([2 x i32])"},
+    "bind": {"1": "ptr(&const)"},
+    "connect": {"1": "ptr(&const)"},
+    "accept": {"1": "ptr", "2": "ptr(i32)"},
+    "getsockname": {"1": "ptr", "2": "ptr(i32)"},
+    "getpeername": {"1": "ptr", "2": "ptr(i32)"},
+    "sendto": {"1": "ptr(&const)", "4": "ptr(&const)"},
+    "recvfrom": {"1": "ptr", "4": "ptr", "5": "ptr(i32)"},
+
+    "getenv": {"return": "ptr(i8)", "0": "ptr"},
+    "realpath": {"return": "ptr", "0": "ptr(&const i8)", "1": "ptr"},
+    "mkstemp": {"0": "ptr"},
+    "mkdtemp": {"return": "ptr", "0": "ptr"},
+    "printf": {"0": "ptr"},
+    "puts": {"0": "ptr"},
+    "dprintf": {"1": "ptr"},
+    "rename": {"0": "ptr", "1": "ptr"},
+    "sscanf": {"0": "ptr", "1": "ptr"},
+    "execvp": {"0": "ptr", "1": "ptr"},
+    "unlink": {"0": "ptr"},
+    "readlink": {"0": "ptr", "1": "ptr"},
+    "rmdir": {"0": "ptr"},
+    "link": {"0": "ptr", "1": "ptr"},
+    "access": {"0": "ptr"}
+  },
+  "darwin": {
+    "clock_gettime": {"1": "ptr(%Timespec)"},
+    "clock_getres": {"1": "ptr(%Timespec)"}
+  },
+  "linux": {
+    "wctrans": {"return": "ptr(&const)", "0": "ptr(&const i8)"},
+    "towctrans": {"1": "ptr(&const)"},
+    "utimes": {"0": "ptr(&const i8)", "1": "ptr(&const %Timeval)"}
+  }
+}
