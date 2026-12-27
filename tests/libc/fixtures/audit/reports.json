@@ -20,16 +20,45 @@
       "fclose": {"current": "declare i32 @fclose(ptr(%FILE))"},
       "fgetc": {"verification": "verified"}
     },
+    "concrete": [
+      "%FILE = type { i32 }",
+      "%\"FILE\" = type { i32 }",
+      "%\"F\\49LE\" = type { i32 }"
+    ],
+    "opaque": [
+      "%FILE = type opaque",
+      "%\"FILE\" = type opaque",
+      "%\"F\\49LE\" = type opaque"
+    ],
+    "quoted_owners": [
+      "declare i64 @\"strlen\"(&owned ptr)",
+      "declare i64 @\"str\\6Cen\"(&owned ptr)"
+    ],
+    "intersection": {
+      "hosts": [
+        {"target": "arm64-apple-macosx27.0.0", "sdk_or_libc": "macOS SDK fixture"},
+        {"target": "aarch64-unknown-linux-gnu", "sdk_or_libc": "glibc fixture"},
+        {"target": "x86_64-unknown-linux-gnu", "sdk_or_libc": "glibc fixture"}
+      ],
+      "different_fgetc": "declare i32 @fgetc(ptr)"
+    },
     "selected.xlls": {
       "memmove": {"category": "skipped", "declaration": null},
       "strlen": {"category": "unchanged"},
       "strcmp": {"category": "review"}
     },
-    "alias.xlls": {"strlen": {"category": "review", "current": "declare i64 @strlen(ptr(i8))"}},
+    "alias.xlls": {
+      "strlen": {
+        "category": "review",
+        "current": "declare i64 @strlen(ptr(i8))",
+        "reasons": ["preserve existing source annotations"]
+      }
+    },
     "transfer.xlls": {
       "strlen": {
         "category": "review",
         "current": "declare i64 @strlen(&owned ptr)",
+        "reasons": ["preserve authored ownership"],
         "declaration": null,
         "ownership": {"parameters": {"1": "&owned"}}
       }
