@@ -1,0 +1,14 @@
+# Copyright (c) 2026 xllc contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+PYTHON ?= python3
+LLVM_CONFIG ?= llvm-config
+LIBLLVM ?=
+
+.PHONY: generate
+generate:
+	$(PYTHON) tools/generate.py --llvm-config "$(LLVM_CONFIG)" --library "$(LIBLLVM)"
+
+.PHONY: test-generator
+test-generator:
+	LLVM_CONFIG="$(LLVM_CONFIG)" LIBLLVM="$(LIBLLVM)" $(PYTHON) tools/test_generate.py
