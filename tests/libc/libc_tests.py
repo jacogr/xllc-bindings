@@ -244,8 +244,8 @@ def check_binding_annotations(functions, symbols, exceptions):
 	"""Check exceptional slots by public name, including redirected physical declarations."""
 	fixture = json.loads(Path("tests/libc/fixtures/contracts.json").read_text())
 	contracts = fixture["common"] | fixture[sys.platform]
-	# Keep signal's exact callback spelling in addition to its recursive Clang check.
-	difference = contracts.keys() ^ (exceptions | {"signal"})
+	# Keep both exact callback spellings alongside recursive Clang checks.
+	difference = contracts.keys() ^ (exceptions | {"signal", "pthread_create"})
 	if difference:
 		sys.exit(f"native_c_bindings: inconsistent source contracts {sorted(difference)}")
 	for name, slots in contracts.items():
@@ -273,8 +273,6 @@ def source_exceptions():
 	# Erased socket families, fixed arrays and decayed argument vectors.
 	names.update(("bind", "connect", "accept", "getsockname", "getpeername", "sendto", "recvfrom",
 		"getnameinfo", "socketpair", "posix_spawn", "posix_spawnp", "futimens", "utimensat"))
-	# Inspect represents ptr (ptr) as nested pointers without a callable signature.
-	names.add("pthread_create")
 	# Loader handles stand for void *, directory entries expose borrowed bytes.
 	names.update(("dlopen", "dlsym", "dlclose", "readdir"))
 	if sys.platform == "linux":
