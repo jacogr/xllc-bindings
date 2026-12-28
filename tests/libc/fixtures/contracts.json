@@ -30,21 +30,11 @@
     "sendto": {"1": "ptr(&const)", "4": "ptr(&const)"},
     "recvfrom": {"1": "ptr", "4": "ptr", "5": "ptr(i32)"},
 
-    "getenv": {"return": "ptr(i8)", "0": "ptr"},
     "realpath": {"return": "ptr", "0": "ptr(&const i8)", "1": "ptr"},
     "mkstemp": {"0": "ptr"},
     "mkdtemp": {"return": "ptr", "0": "ptr"},
-    "printf": {"0": "ptr"},
-    "puts": {"0": "ptr"},
-    "dprintf": {"1": "ptr"},
-    "rename": {"0": "ptr", "1": "ptr"},
-    "sscanf": {"0": "ptr", "1": "ptr"},
     "execvp": {"0": "ptr", "1": "ptr"},
-    "unlink": {"0": "ptr"},
-    "readlink": {"0": "ptr", "1": "ptr"},
-    "rmdir": {"0": "ptr"},
-    "link": {"0": "ptr", "1": "ptr"},
-    "access": {"0": "ptr"}
+    "readlink": {"0": "ptr", "1": "ptr"}
   },
   "darwin": {
     "clock_gettime": {"1": "ptr(%Timespec)"},
