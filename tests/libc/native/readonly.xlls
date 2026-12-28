@@ -5,7 +5,9 @@
 &import <stdio.h> { %FILE, @fopen, @fclose, @fwrite, @fread }
 &import <stdlib.h> { @realpath }
 &import <string.h> { @memcpy, @memmove, @memset, @memcmp, @memchr, @strcmp, @strlen }
+&import <sys/stat.h> { @futimens, @utimensat }
 &import <sys/wait.h> { @waitpid }
+&import <time.h> { %Timespec }
 &import <unistd.h> { @write, @read }
 
 ; Compile only. Exercise protected string and buffer arguments independently
@@ -46,5 +48,14 @@ define void @memory(ptr %dst, ptr(&const) %src, ptr(&const) %other) {
 define void @collect(i32 %pid, i32 %other, ptr(i32) %status) {
 	@waitpid(%pid, %status, 0)
 	@waitpid(%other, null, 0)
+	&ret
+}
+
+; Both timestamp setters borrow the whole pair or accept null for the current time.
+define void @timestamps(i32 %fd, ptr(&const i8) %path, ptr(&const [2 x %Timespec]) %pair) {
+	@futimens(%fd, %pair)
+	@utimensat(%fd, %path, %pair, 0)
+	@futimens(%fd, null)
+	@utimensat(%fd, %path, null, 0)
 	&ret
 }

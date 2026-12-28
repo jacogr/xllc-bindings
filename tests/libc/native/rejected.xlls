@@ -6,7 +6,8 @@
 &import <stdio.h> { %FILE, @fread, @fopen, @fclose }
 &import <stdlib.h> { @realpath, @malloc, @calloc, @free }
 &import <string.h> { @memcpy, @memset, @memchr, @memmove }
-&import <time.h> { @clock_gettime, &CLOCK_MONOTONIC }
+&import <sys/stat.h> { @futimens, @utimensat }
+&import <time.h> { %Timespec, %Tm, @clock_gettime, &CLOCK_MONOTONIC }
 &import <unistd.h> { @read }
 
 ; Copying may borrow the source but must write to the destination.
@@ -104,6 +105,19 @@ define void @overwrite_name(ptr(%DIR) %dir) {
 ; The first scalar in a pair of integers is not a timespec.
 define i32 @wrong_sample(ptr(i64) %seconds) {
 	&ret @clock_gettime(&CLOCK_MONOTONIC, %seconds)
+}
+
+; Check the element type and extent independently.
+define i32 @single_time(ptr(%Timespec) %single) {
+	&ret @futimens(0, %single)
+}
+
+define i32 @calendar_pair(ptr([2 x %Tm]) %calendar) {
+	&ret @utimensat(0, &z"file", %calendar, 0)
+}
+
+define i32 @short_times(ptr([1 x %Timespec]) %short_pair) {
+	&ret @futimens(0, %short_pair)
 }
 
 &cfg(os = "darwin") {

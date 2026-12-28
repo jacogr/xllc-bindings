@@ -17,8 +17,8 @@
       "0": "ptr(i32)", "1": "ptr(&const i8)", "2": "ptr(&const %SpawnFileActions)",
       "3": "ptr(&const %SpawnAttr)", "4": "ptr(&const ptr)", "5": "ptr(&const ptr)"
     },
-    "futimens": {"1": "ptr(&const)"},
-    "utimensat": {"1": "ptr(&const i8)", "2": "ptr(&const)"},
+    "futimens": {"1": "ptr(&const [2 x %Timespec])"},
+    "utimensat": {"1": "ptr(&const i8)", "2": "ptr(&const [2 x %Timespec])"},
 
     "getnameinfo": {"0": "ptr(&const)", "2": "ptr(i8)", "4": "ptr(i8)"},
     "socketpair": {"3": "ptr([2 x i32])"},
