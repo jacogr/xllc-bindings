@@ -35,22 +35,22 @@ declare void @_exit(i32) noreturn
 declare i32 @fsync(i32)
 
 ; Remove a single owned staging name without following links.
-declare i32 @unlink(ptr)
+declare i32 @unlink(ptr(&const i8))
 
 ; Read a bounded link payload without following the last path component.
 declare i64 @readlink(ptr, ptr, i64)
 
 ; Remove an empty directory.
-declare i32 @rmdir(ptr)
+declare i32 @rmdir(ptr(&const i8))
 
 ; Create a second name exclusively without replacing a preexisting entry.
-declare i32 @link(ptr, ptr)
+declare i32 @link(ptr(&const i8), ptr(&const i8))
 
 ; Query a completed regular output without consuming its contents.
 declare i64 @lseek(i32, i64, i32)
 
 ; Check the permissions selected by the host linker without changing the user's umask.
-declare i32 @access(ptr, i32)
+declare i32 @access(ptr(&const i8), i32)
 
 &const STDIN_FILENO = 0
 &const STDOUT_FILENO = 1

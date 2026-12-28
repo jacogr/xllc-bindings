@@ -19,3 +19,4 @@ argument_type_mismatch %seconds
 argument_type_mismatch %single
 argument_type_mismatch %calendar
 argument_type_mismatch %short_pair
+argument_type_mismatch %text_words

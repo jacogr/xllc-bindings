@@ -5,7 +5,7 @@
 %FILE = type opaque
 
 ; The caller supplies arguments after the format with C default promotions.
-declare i32 @printf(ptr, ...)
+declare i32 @printf(ptr(&const i8), ...)
 
 ; Write promoted arguments to a stream using a read-only format.
 declare i32 @fprintf(ptr(%FILE), ptr(&const i8), ...)
@@ -24,10 +24,10 @@ declare i32 @snprintf(ptr(i8), i64, ptr(&const i8), ...)
 ; @skip vsscanf — target-specific va_list forwarding requires review (#9).
 
 ; Print one informational message with a trailing newline on stdout.
-declare i32 @puts(ptr)
+declare i32 @puts(ptr(&const i8))
 
 ; Address stderr by descriptor without depending on the host's FILE globals.
-declare i32 @dprintf(i32, ptr, ...)
+declare i32 @dprintf(i32, ptr(&const i8), ...)
 
 ; Borrow the path and mode. A non-null stream needs one close.
 declare &owned(failure = null) ptr(%FILE) @fopen(ptr(&const i8), ptr(&const i8))
@@ -84,7 +84,7 @@ declare void @rewind(ptr(%FILE))
 declare i32 @fflush(ptr(%FILE))
 
 ; Atomically replace a directory entry on the same filesystem.
-declare i32 @rename(ptr, ptr)
+declare i32 @rename(ptr(&const i8), ptr(&const i8))
 
 &const SEEK_SET = 0
 &const SEEK_END = 2
@@ -95,7 +95,7 @@ declare i32 @rename(ptr, ptr)
 	; Read from the supplied stream using a read-only format.
 	declare i32 @fscanf(ptr(%FILE), ptr(&const i8), ...)
 	; Preserve the original C9 string scanner.
-	declare i32 @sscanf(ptr, ptr, ...)
+	declare i32 @sscanf(ptr(&const i8), ptr(&const i8), ...)
 }
 &cfg(os = "linux") {
 	; Select the glibc C99 standard input scanner.
@@ -105,6 +105,6 @@ declare i32 @rename(ptr, ptr)
 	declare i32 @__isoc99_fscanf(ptr(%FILE), ptr(&const i8), ...)
 	@fscanf = &alias @__isoc99_fscanf
 	; Preserve the original C9 string scanner redirect.
-	declare i32 @__isoc99_sscanf(ptr, ptr, ...)
+	declare i32 @__isoc99_sscanf(ptr(&const i8), ptr(&const i8), ...)
 	@sscanf = &alias @__isoc99_sscanf
 }

@@ -268,9 +268,8 @@ def check_binding_annotations(functions, symbols, exceptions):
 
 def source_exceptions():
 	"""Contracts that cannot be inferred by matching public C types."""
-	# Legacy raw buffers and vectors, including formatted I/O.
-	names = {"getenv", "realpath", "mkstemp", "mkdtemp", "printf", "puts", "dprintf", "rename",
-		"sscanf", "execvp", "unlink", "readlink", "rmdir", "link", "access"}
+	# Writable buffers, returned aliases and the exec argument vector.
+	names = {"realpath", "mkstemp", "mkdtemp", "execvp", "readlink"}
 	# Erased socket families, fixed arrays and decayed argument vectors.
 	names.update(("bind", "connect", "accept", "getsockname", "getpeername", "sendto", "recvfrom",
 		"getnameinfo", "socketpair", "posix_spawn", "posix_spawnp", "futimens", "utimensat"))

@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ## Installed libc bindings
 
-The [maintained disk bindings](../../bindings/libc) cover the compiler's libc and POSIX dependencies plus the original disk functions. Each header has one self-contained source. The compiler resolves `<sys/stat.h>` as `sys/stat.h.xlls` relative to the bindings directory. The bootstrap and native compiler share these declarations through explicit brace imports. Building the compiler needs neither installed bindings nor system header parsing.
+The [maintained disk bindings](../../bindings/libc) cover the compiler's libc and POSIX dependencies plus the original disk functions. When copying individual headers, keep `sys/stat.h.xlls` and its relative dependency `time.h.xlls` in the same directory layout. The compiler resolves `<sys/stat.h>` as `sys/stat.h.xlls` relative to the bindings directory. The bootstrap and native compiler share these declarations through explicit brace imports. Building the compiler needs neither installed bindings nor system header parsing.
 
 | Header | Functions exposed to callers |
 |---|---|
@@ -53,6 +53,12 @@ Use `i32` for the C `int` exponent in `ldexp` and `scalbn` and for the result of
 Use a separate writable `i32` slot for the exponent from `@frexp` or `@frexpf` and for the quotient bits from `@remquo` or `@remquof`. Match the integral output of `@modf` to a `double` slot and `@modff` to a `float` slot. Pass the address with `&addr(~slot)`. Both `@nan` and `@nanf` accept a protected NUL-terminated tag. The host chooses how to interpret it.
 
 On glibc Linux link with `xllc build main.xlls -I "${BINDINGS_DIR:-bindings/libc}" -o main -lm`. Put `-lm` after any other inputs that reference math functions. On Darwin use `xllc build main.xlls -I "${BINDINGS_DIR:-bindings/libc}" -o main`. Clang links libSystem by default. If Clang cannot find the SDK, set `export SDKROOT="$(xcrun --show-sdk-path)"`. Importing a header does not add libraries to the link command.
+
+The paths passed to `@rename`, `@unlink`, `@rmdir`, `@link` and `@access` use
+`ptr(&const i8)` for NUL-terminated byte strings. The same type applies to
+the text passed to `@puts`, the name passed to `@getenv`, the input string
+of `@sscanf` and the format strings of `@printf`, `@dprintf` and `@sscanf`.
+The `ptr(i8)` returned by `@getenv` remains borrowed. Do not modify or free it.
 
 Pass a NUL-terminated, nonempty name without `=` to `@unsetenv`. Removing an absent variable succeeds. Check for -1 on failure. Copy any borrowed `@getenv` values before changing the environment.
 

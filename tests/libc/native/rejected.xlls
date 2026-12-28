@@ -3,7 +3,7 @@
 
 &import <dirent.h> { %DIR, @dirfd, @readdir, &DirentNameOffset }
 &import <sys/wait.h> { @waitpid }
-&import <stdio.h> { %FILE, @fread, @fopen, @fclose }
+&import <stdio.h> { %FILE, @puts, @fread, @fopen, @fclose }
 &import <stdlib.h> { @realpath, @malloc, @calloc, @free }
 &import <string.h> { @memcpy, @memset, @memchr, @memmove }
 &import <sys/stat.h> { @futimens, @utimensat }
@@ -118,6 +118,11 @@ define i32 @calendar_pair(ptr([2 x %Tm]) %calendar) {
 
 define i32 @short_times(ptr([1 x %Timespec]) %short_pair) {
 	&ret @futimens(0, %short_pair)
+}
+
+; A read-only word pointer does not supply a byte string.
+define i32 @wrong_text(ptr(&const i32) %text_words) {
+	&ret @puts(%text_words)
 }
 
 &cfg(os = "darwin") {
