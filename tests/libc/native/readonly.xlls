@@ -3,12 +3,12 @@
 
 &import <dirent.h> { @opendir, @closedir }
 &import <stdio.h> { %FILE, @fopen, @fclose, @fwrite, @fread }
-&import <stdlib.h> { @realpath }
+&import <stdlib.h> { @realpath, @mkstemp, @mkdtemp }
 &import <string.h> { @memcpy, @memmove, @memset, @memcmp, @memchr, @strcmp, @strlen }
 &import <sys/stat.h> { @futimens, @utimensat }
 &import <sys/wait.h> { @waitpid }
 &import <time.h> { %Timespec }
-&import <unistd.h> { @write, @read }
+&import <unistd.h> { @write, @read, @readlink, @execvp }
 
 ; Compile only. Exercise protected string and buffer arguments independently
 ; of the writable destination and the mutable stream.
@@ -17,7 +17,6 @@ define void @inputs(ptr(&const i8) %path, ptr(&const i8) %mode, ptr(&const) %src
 	@strcmp(%path, %mode)
 	; Protected inputs can still acquire a directory stream.
 	&if %dir = @opendir(%path) { @closedir(%dir) }
-	@realpath(%path, %dst)
 	; A successful stream acquisition must be discharged.
 	&if %file = @fopen(%path, %mode) { @fclose(%file) }
 	@memcpy(%dst, %src, 1)
@@ -57,5 +56,16 @@ define void @timestamps(i32 %fd, ptr(&const i8) %path, ptr(&const [2 x %Timespec
 	@utimensat(%fd, %path, %pair, 0)
 	@futimens(%fd, null)
 	@utimensat(%fd, %path, null, 0)
+	&ret
+}
+
+; Compile only. Exercise both realpath modes and the same vector shape as the compiler.
+define void @paths(ptr(&const i8) %path, ptr(i8) %bytes, ptr(ptr) %argv) {
+	@realpath(%path, %bytes)
+	@realpath(%path, null)
+	@readlink(%path, %bytes, 1)
+	@mkstemp(%bytes)
+	@mkdtemp(%bytes)
+	@execvp(%path, %argv)
 	&ret
 }

@@ -62,10 +62,11 @@ declare ptr(i8) @getenv(ptr(&const i8))
 declare i32 @unsetenv(ptr(&const i8))
 
 ; Resolve a borrowed POSIX path, allocating the canonical spelling for a null destination.
-declare ptr @realpath(ptr(&const i8), ptr)
+declare ptr(i8) @realpath(ptr(&const i8), ptr(i8))
 
 ; Replace a trailing XXXXXX in a writable template and open the new private file.
-declare i32 @mkstemp(ptr)
+declare i32 @mkstemp(ptr(i8))
 
 ; Create a private directory by replacing the template suffix.
-declare ptr @mkdtemp(ptr)
+; Success returns the same writable buffer.
+declare ptr(i8) @mkdtemp(ptr(i8))

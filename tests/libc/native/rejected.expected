@@ -20,3 +20,7 @@ argument_type_mismatch %single
 argument_type_mismatch %calendar
 argument_type_mismatch %short_pair
 argument_type_mismatch %text_words
+argument_type_mismatch %temp_file
+argument_type_mismatch %temp_dir
+argument_type_mismatch %payload
+argument_type_mismatch %flat

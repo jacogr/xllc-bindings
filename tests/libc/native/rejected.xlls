@@ -4,11 +4,11 @@
 &import <dirent.h> { %DIR, @dirfd, @readdir, &DirentNameOffset }
 &import <sys/wait.h> { @waitpid }
 &import <stdio.h> { %FILE, @puts, @fread, @fopen, @fclose }
-&import <stdlib.h> { @realpath, @malloc, @calloc, @free }
+&import <stdlib.h> { @realpath, @mkstemp, @mkdtemp, @malloc, @calloc, @free }
 &import <string.h> { @memcpy, @memset, @memchr, @memmove }
 &import <sys/stat.h> { @futimens, @utimensat }
 &import <time.h> { %Timespec, %Tm, @clock_gettime, &CLOCK_MONOTONIC }
-&import <unistd.h> { @read }
+&import <unistd.h> { @read, @readlink, @execvp }
 
 ; Copying may borrow the source but must write to the destination.
 define void @copy(ptr(&const i8) %copy_dst, ptr %src) {
@@ -123,6 +123,24 @@ define i32 @short_times(ptr([1 x %Timespec]) %short_pair) {
 ; A read-only word pointer does not supply a byte string.
 define i32 @wrong_text(ptr(&const i32) %text_words) {
 	&ret @puts(%text_words)
+}
+
+; Templates and link destinations require writable bytes.
+define i32 @locked_file(ptr(&const i8) %temp_file) {
+	&ret @mkstemp(%temp_file)
+}
+
+define ptr(i8) @locked_directory(ptr(&const i8) %temp_dir) {
+	&ret @mkdtemp(%temp_dir)
+}
+
+define i64 @locked_link(ptr(&const i8) %payload) {
+	&ret @readlink(&z"link", %payload, 1)
+}
+
+; A single byte string cannot supply an argument vector.
+define i32 @wrong_vector(ptr(i8) %flat) {
+	&ret @execvp(&z"program", %flat)
 }
 
 &cfg(os = "darwin") {
