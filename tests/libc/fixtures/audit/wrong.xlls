@@ -14,6 +14,7 @@ declare float @single_element(float, ptr(i32))
 declare i64 @twice_result(double, ptr(double))
 declare double @twice_element(double, ptr(i64))
 
-; The start routine must accept and return untyped pointers, not byte pointers.
+; Keep the correct start routine beside two single-pointee changes.
+declare void @start(ptr(ptr (ptr)))
 declare void @wrong_start_arg(ptr(ptr (ptr(i8))))
 declare void @wrong_start_result(ptr(ptr(i8) (ptr)))
