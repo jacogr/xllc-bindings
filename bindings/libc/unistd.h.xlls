@@ -26,7 +26,8 @@ declare i32 @dup2(i32, i32)
 declare i32 @close(i32)
 
 ; Replace the child with an executable and a null-terminated argument vector.
-declare i32 @execvp(ptr, ptr)
+; Borrow the pointer slots as in posix_spawn. Each non-null entry must name a C string.
+declare i32 @execvp(ptr(&const i8), ptr(&const ptr))
 
 ; Terminate a failed launch without running the parent's exit handlers.
 declare void @_exit(i32) noreturn
@@ -38,7 +39,7 @@ declare i32 @fsync(i32)
 declare i32 @unlink(ptr(&const i8))
 
 ; Read a bounded link payload without following the last path component.
-declare i64 @readlink(ptr, ptr, i64)
+declare i64 @readlink(ptr(&const i8), ptr(i8), i64)
 
 ; Remove an empty directory.
 declare i32 @rmdir(ptr(&const i8))

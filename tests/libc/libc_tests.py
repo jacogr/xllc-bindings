@@ -268,8 +268,8 @@ def check_binding_annotations(functions, symbols, exceptions):
 
 def source_exceptions():
 	"""Contracts that cannot be inferred by matching public C types."""
-	# Writable buffers, returned aliases and the exec argument vector.
-	names = {"realpath", "mkstemp", "mkdtemp", "execvp", "readlink"}
+	# Like posix_spawn, execvp borrows pointer slots with erased string pointees.
+	names = {"execvp"}
 	# Erased socket families, fixed arrays and decayed argument vectors.
 	names.update(("bind", "connect", "accept", "getsockname", "getpeername", "sendto", "recvfrom",
 		"getnameinfo", "socketpair", "posix_spawn", "posix_spawnp", "futimens", "utimensat"))

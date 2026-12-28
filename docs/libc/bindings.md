@@ -117,7 +117,20 @@ Treat the message returned by `@strerror` as a read-only loan from libc. Do not 
 
 The original C9 audit covers 40 compiler externals on Darwin and 39 on Linux. The original eight disk functions overlap on `free`, `memcpy`, `strlen` and `strcmp`, giving 44 and 43 distinct physical functions respectively. The directory stream subset adds three functions for [binding inspection](https://github.com/jacogr/xllc/blob/90db590a8dc4c9e4901aefcc2077b3e47feba2b3/docs/tooling.md#inspect-the-active-bindings). On Darwin arm64, `d_type` and `d_name` start at offsets 20 and 21. On glibc arm64 and x86-64 they start at 18 and 19. The returned entry is borrowed until the next read or close on that stream.
 
-Both hosts use 64-bit `size_t`, `ssize_t`, `long` and `off_t`, 32-bit C `int` and opaque stream pointers. `%Timespec` contains two signed 64-bit fields. Apply C default promotions to explicit variadic calls, including `fcntl`. `strlen`, both arguments to `strcmp` and the input paths to `opendir` and `realpath` take NUL-terminated strings as `ptr(&const i8)`. A caller-provided `realpath` destination must be writable. The compiler retains its plain Darwin `realpath` spelling and frees the allocation returned for a null destination.
+Both hosts use 64-bit `size_t`, `ssize_t`, `long` and `off_t`, 32-bit C `int` and opaque stream pointers. `%Timespec` contains two signed 64-bit fields. Apply C default promotions to explicit variadic calls, including `fcntl`. `strlen`, both arguments to `strcmp` and the input paths to `opendir` and `realpath` take NUL-terminated strings as `ptr(&const i8)`.
+
+For `@realpath`, pass writable `ptr(i8)` storage large enough for the resolved
+path or pass null to request allocation. On success the result aliases the
+supplied buffer or points to the allocation the caller must free. The compiler
+uses the plain Darwin symbol. Both `@mkstemp` and `@mkdtemp` rewrite a writable
+template ending in `XXXXXX`. A successful `@mkdtemp` returns the same buffer.
+
+`@readlink` borrows a NUL-terminated path and writes up to the supplied
+capacity into a writable byte buffer without appending a terminator.
+`@execvp` borrows a program name and a null-terminated vector of pointers.
+As with `@posix_spawn`, `ptr(&const ptr)` protects the vector slots and accepts
+the compiler's `ptr(ptr)` storage. The inner pointers are untyped, so callers
+must ensure each non-null entry points to a NUL-terminated byte string.
 
 Keep the `@fgetc` result as `i32` until checking for EOF. Use `@feof` and `@ferror` to distinguish end of file from an error. Pass a C `int` to `@fputc` before the stream argument. The [shared consumer](../../tests/libc/native/c_bindings.xlls) uses `@rewind` to switch from writing to reading. `@ftell` returns the signed C `long` position as `i64`. `@clearerr` clears the stream indicators.
 
