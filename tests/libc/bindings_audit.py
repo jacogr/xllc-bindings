@@ -209,6 +209,7 @@ class TypeRecovery(AuditCase):
 		"""Reject independently authored declarations even when pointer ABIs agree."""
 		doc = json.loads(subprocess.check_output([AUDIT["XLLC"], "inspect", FIXTURES / "wrong.xlls", "--json"]))
 		items = {item["name"]: item for item in doc["declarations"]}
+		self.assertTrue(AUDIT["prototype_matches"](self.trees["start"], items["@start"]))
 		for name, expected in self.expected.items():
 			for wrong in expected.get("reject", []):
 				with self.subTest(declaration=wrong):

@@ -17,6 +17,7 @@ typedef int (*Read)(const char **, char *const *);
 void visit(Read);
 void typed(int *(*)(int));
 void bare(void *(*)(int));
+void start(void *(*)(void *));
 void empty(void *(*)(void));
 void log_event(int (*)(int, ...));
 void narrow(char (*)(int));

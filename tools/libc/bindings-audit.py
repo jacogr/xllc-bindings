@@ -343,7 +343,7 @@ def render_callback(node, reasons):
 		result, abi = render_type(node["result"], notes)
 		params = [render_type(arg, notes, parameter=True) for arg in node["parameters"]]
 		if result == "ptr":
-			# A lone group after ptr is parsed as its element, even with whitespace.
+			# Keep draft generation conservative for older compilers that treat the group as an element.
 			notes.append("ambiguous unannotated pointer result")
 		if abi not in ("void", "ptr", "i32", "i64") or any(
 				value not in ("ptr", "i32", "i64") for _, value in params):

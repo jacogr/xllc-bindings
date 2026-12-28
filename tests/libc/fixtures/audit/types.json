@@ -23,6 +23,12 @@
       "abi": "void(ptr)",
       "reasons": ["opaque callback", "ambiguous unannotated pointer result"]
     },
+    "start": {
+      "reject": ["@wrong_start_arg", "@wrong_start_result"],
+      "declaration": "declare void @start(ptr)",
+      "abi": "void(ptr)",
+      "reasons": ["opaque callback", "ambiguous unannotated pointer result"]
+    },
     "empty": {
       "declaration": "declare void @empty(ptr)",
       "abi": "void(ptr)",
