@@ -476,8 +476,9 @@ Import `@futimens` and `@utimensat` from `<sys/stat.h>` and `%Timespec` from
 `<time.h>`. Pass null to set both times to the current time. For explicit
 times pass the address of a `[2 x %Timespec]` array with access time first
 and modification time second. Both calls borrow the pair for the duration
-of the call. The standalone header uses `ptr(&const)`, so the caller must
-check the element type and count.
+of the call. Both parameters use `ptr(&const [2 x %Timespec])`. Pass
+`&addr(~times)` for a writable array or borrow an existing read-only pair.
+The stat header imports the same record from `time.h` by relative path.
 
 Use `@futimens` with a file descriptor or `@utimensat` with a directory
 descriptor, a relative path, the timestamp argument and flags. Zero flags

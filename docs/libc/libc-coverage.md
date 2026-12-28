@@ -515,9 +515,10 @@ For the timestamp functions the C probe checks the const
 pointers before LLVM erases their pointee types. The native test checks the
 size and alignment of a pair of `%Timespec` records against C. The consumer
 passes distinct access and modification times to `utimensat` so a swapped
-field or incorrect stride changes the observed timestamps. The source checks
-preserve the nullable read-only timestamp pointer for `futimens` without
-setting the file times to the current time.
+field or incorrect stride changes the observed timestamps. The source contracts
+check the two-element extent that C array decay erases. Compile-only calls
+cover null and read-only pairs for both setters. Rejection cases cover a
+single timestamp, a short array and a pair of calendar records.
 
 The [stat layout review](https://github.com/jacogr/xllc-bindings-libc/issues/10) tracks
 the remaining fields and related interfaces. The
