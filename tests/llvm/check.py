@@ -9,11 +9,11 @@ import re
 import subprocess
 import sys
 
-COUNTS = {"bit": 34, "memory": 6, "arithmetic": 93, "math": 26, "control": 2}
+COUNTS = {"bit": 35, "memory": 6, "arithmetic": 93, "math": 26, "control": 2}
 
 
 def probe():
-	"""Build native calls for the closed set of scalar operand types."""
+	"""Build native calls for the closed set of operand types."""
 	source = ["; Copyright (c) 2026 xllc contributors", "; SPDX-License-Identifier: MIT OR Apache-2.0", ""]
 	for module, count in COUNTS.items():
 		path = Path("bindings/llvm") / f"{module}.xlls"
@@ -36,7 +36,7 @@ def probe():
 			operands = []
 			for typ in params.replace("ptr(&const)", "ptr").split(", "):
 				if typ:
-					value = {"ptr": "null", "float": "0.0", "double": "0.0"}.get(typ, "0")
+					value = {"<4 x i64>": "zeroinitializer", "ptr": "null", "float": "0.0", "double": "0.0"}.get(typ, "0")
 					operands.append(f"{typ} {value}")
 			calls.append(f"\tcall {result} {name}({', '.join(operands)})")
 		if len(names) != count or len(set(names)) != count:
