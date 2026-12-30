@@ -21,6 +21,7 @@ VERSION = tuple(map(int, inventory.VERSION.split(".")))
 # Keep the safety boundary independent of the editable selection.
 TUPLES = {
 	"integer": {"i8", "i16", "i32", "i64", "i128"},
+	"fshr_vector": {"v4i64"},
 	"even_bytes": {"i16", "i32", "i64", "i128"},
 	"float": {"f32", "f64"},
 	"copy": {"p0 p0 i32", "p0 p0 i64"},
@@ -28,7 +29,7 @@ TUPLES = {
 	"conversion": {"i32 f32", "i32 f64", "i64 f32", "i64 f64"},
 }
 FAMILIES = {
-	"bit": {"integer": "ctlz cttz ctpop bitreverse fshl fshr", "even_bytes": "bswap"},
+	"bit": {"integer": "ctlz cttz ctpop bitreverse fshl fshr", "even_bytes": "bswap", "fshr_vector": "fshr"},
 	"memory": {"copy": "memcpy memmove", "fill": "memset"},
 	"arithmetic": {
 		"integer": (
@@ -111,6 +112,9 @@ def validate(name, shape, args):
 	for index, (category, arg) in enumerate(zip(shape.slots, args)):
 		if category not in SCALARS:
 			raise ValueError(f"{name}: unsupported slot {index} ({category})")
+		# LLVM's integer slot also accepts this one reviewed fixed vector.
+		if name == "llvm.fshr" and category == "int" and arg in TUPLES["fshr_vector"]:
+			continue
 		if arg not in SCALARS[category]:
 			raise ValueError(f"{name}: slot {index} expects {category}, got {arg}")
 	if name == "llvm.bswap" and args[0] not in TUPLES["even_bytes"]:
@@ -125,6 +129,9 @@ def suggestions(path):
 	groups = defaultdict(set)
 	for module in FAMILIES.values():
 		for group, names in module.items():
+			# This exception applies only to fshr, never to structural siblings.
+			if group == "fshr_vector":
+				continue
 			for family in selected.intersection("llvm." + name for name in names.split()):
 				groups[shapes[family]].add(group)
 
@@ -210,6 +217,7 @@ def signatures(path, library=None, config="llvm-config"):
 		resources.callback(dispose_context, context)
 		integer = bind("IntTypeInContext", ptr, ptr, uint)
 		types = {f"i{n}": integer(context, n) for n in (8, 16, 32, 64, 128)}
+		types["v4i64"] = bind("VectorType", ptr, ptr, uint)(types["i64"], 4)
 		types["f32"] = bind("FloatTypeInContext", ptr, ptr)(context)
 		types["f64"] = bind("DoubleTypeInContext", ptr, ptr)(context)
 		types["p0"] = bind("PointerTypeInContext", ptr, ptr, uint)(context, 0)
@@ -250,7 +258,7 @@ IMMEDIATES = {
 
 
 def modules(rows):
-	"""Render the selected scalar overloads in their original order."""
+	"""Render the selected overloads in their original order."""
 	output = {}
 	overflow = False
 	for category, symbol, signature in rows:

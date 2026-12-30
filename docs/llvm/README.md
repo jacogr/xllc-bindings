@@ -26,15 +26,20 @@ define i32 @main() {
 }
 ```
 
-The five [LLVM modules](../../bindings/llvm/) expose 161 declarations from 44 families.
+The five [LLVM modules](../../bindings/llvm/) expose 162 declarations from 44 families.
 
 | Import | Declarations | Examples |
 | --- | ---: | --- |
-| `<llvm/bit>` | 34 | Population count, byte swap, funnel shifts |
+| `<llvm/bit>` | 35 | Population count, byte swap, funnel shifts |
 | `<llvm/memory>` | 6 | Copy, move, fill |
 | `<llvm/arithmetic>` | 93 | Saturation, overflow, integer minima and maxima |
 | `<llvm/math>` | 26 | Square root, fused multiply-add, rounding |
 | `<llvm/control>` | 2 | Trap and debug trap |
+
+For a four-lane right rotation, pass the same vector twice to
+`@llvm.fshr.v4i64` and supply one count per lane. With `-I llvm=bindings/llvm`,
+use `&import <llvm:bit> { @llvm.fshr.v4i64 }`. The [selective consumer](../../tests/llvm/fshr.xlls)
+checks distinct counts including zero and 63.
 
 Copy and move accept a read-only source through `ptr(&const)`. The destination
 must be writable. LLVM enforces the constant flags documented beside the
@@ -97,6 +102,8 @@ for a versioned filename or an installation without `llvm-config`.
 module order. Each string under `[overloads]` is one ordered tuple of independent
 types. For example, `"p0 p0 i64"` selects two address-space-zero pointers and
 a 64-bit length for a copy. The reserved `plain` group takes no overload types.
+The `fshr_vector` group admits only `v4i64` for `llvm.fshr`. The shared
+`integer` group remains scalar.
 The generator rejects unreviewed combinations, including `bswap` on `i8`,
 before loading LLVM. Adding a family or tuple requires reviewing the corresponding
 allowlist in [tools/llvm/generate.py](../../tools/llvm/generate.py).
@@ -171,9 +178,9 @@ make test-llvm XLLC=/path/to/xllc CLANG=/path/to/clang
 ```
 
 This tests the committed modules without loading libLLVM or regenerating files.
-`xllc test` executes the selective consumer in [calls.xlls](../../tests/llvm/calls.xlls).
+`xllc test` executes [calls.xlls](../../tests/llvm/calls.xlls) and [fshr.xlls](../../tests/llvm/fshr.xlls).
 The remaining checks inspect all 30 overflow results and verify that the
-literal declarations still agree. They use `xllc check` to verify all 161 calls in
+literal declarations still agree. They use `xllc check` to verify all 162 calls in
 `build/llvm/all.xlls` and reject a read-only destination and a runtime immediate.
 The two trap calls are compile-only.
 

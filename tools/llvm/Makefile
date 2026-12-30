@@ -21,6 +21,7 @@ verify:
 
 test:
 	"$(XLLC)" test tests/llvm/calls.xlls -I bindings
+	"$(XLLC)" test tests/llvm/fshr.xlls -I llvm=bindings/llvm
 	$(PYTHON) tests/llvm/check.py "$(XLLC)"
 
 .PHONY: inventory verify-inventory suggest

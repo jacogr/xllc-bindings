@@ -6,10 +6,15 @@ signatures = [
     ["arithmetic", "llvm.sadd.with.overflow.i32", "{ i32, i1 } (i32, i32)"],
     ["memory", "llvm.memcpy.p0.p0.i64", "void (ptr, ptr, i64, i1)"],
     ["control", "llvm.trap", "void ()"],
+    ["bit", "llvm.fshr.v4i64", "<4 x i64> (<4 x i64>, <4 x i64>, <4 x i64>)"],
 ]
 
 # Each TOML input must be rejected before attempting to open libLLVM.
 invalid = [
+    ['overloads.integer = ["v4i64"]', "integer"],
+    ['overloads.fshr_vector = ["v2i64"]', "fshr_vector"],
+    ['''overloads.fshr_vector = ["v4i64"]
+bit.fshr_vector = ["fshl"]''', "fshl"],
     ['control.plain = ["unknown"]', "unknown"],
     ['control.plain = ["trap", "trap"]', "duplicate"],
     ['overloads.integer = ["i8", "i8"]', "duplicate"],

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 [overloads]
+fshr_vector = ["v4i64"]
 integer = ["i32"]
 copy = ["p0 p0 i64"]
 [arithmetic]
@@ -10,3 +11,5 @@ integer = ["sadd.with.overflow"]
 copy = ["memcpy"]
 [control]
 plain = ["trap"]
+[bit]
+fshr_vector = ["fshr"]

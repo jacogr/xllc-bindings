@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 [overloads]
+fshr_vector = ["v4i64"]
 integer = ["i8", "i16", "i32", "i64", "i128"]
 even_bytes = ["i16", "i32", "i64", "i128"]
 float = ["f32", "f64"]
@@ -12,6 +13,7 @@ conversion = ["i32 f32", "i32 f64", "i64 f32", "i64 f64"]
 [bit]
 integer = ["ctlz", "cttz", "ctpop", "bitreverse", "fshl", "fshr"]
 even_bytes = ["bswap"]
+fshr_vector = ["fshr"]
 
 [memory]
 copy = ["memcpy", "memmove"]
