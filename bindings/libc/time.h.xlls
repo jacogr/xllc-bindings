@@ -4,6 +4,9 @@
 ; Both fields are signed long. The fractional field counts nanoseconds.
 %Timespec = &struct { tv_sec: i64, tv_nsec: i64 }
 
+; Borrow the requested interval. Pass writable remaining time or null.
+declare i32 @nanosleep(ptr(&const %Timespec), ptr(%Timespec))
+
 ; Write the requested clock sample into caller-owned storage.
 declare i32 @clock_gettime(i32, ptr(%Timespec))
 

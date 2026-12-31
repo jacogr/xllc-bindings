@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # C and POSIX bindings
 
-This catalogue exposes 32 C and POSIX headers to [xllc](https://github.com/jacogr/xllc).
+This catalogue exposes 35 C and POSIX headers to [xllc](https://github.com/jacogr/xllc).
 See the [header reference](bindings.md) and [coverage records](libc-coverage.md)
 for supported functions, constants and host differences.
 

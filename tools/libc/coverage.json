@@ -11,6 +11,7 @@
       "pthread_create", "pthread_join", "pthread_detach", "pthread_equal", "pthread_self",
       "pthread_rwlockattr_init", "pthread_rwlockattr_destroy"
     ],
+    "poll.h": ["poll"],
     "netdb.h": ["getaddrinfo", "freeaddrinfo", "getnameinfo", "gai_strerror"],
     "sys/socket.h": [
       "socket", "socketpair", "bind", "listen", "accept", "connect", "shutdown", "sockatmark",
@@ -23,16 +24,17 @@
       "wmemcpy", "wmemmove", "wmemset"
     ],
     "locale.h": ["setlocale", "localeconv"],
-    "sys/stat.h": ["stat", "futimens", "utimensat"],
+    "sys/file.h": ["flock"],
+    "sys/stat.h": ["stat", "lstat", "chmod", "umask", "mkdirat", "futimens", "utimensat"],
     "dirent.h": [
       "opendir", "fdopendir", "dirfd", "readdir", "rewinddir", "telldir", "seekdir", "closedir"
     ],
     "sys/time.h": ["gettimeofday", "getitimer", "setitimer", "utimes"],
     "time.h": [
-      "clock", "clock_gettime", "clock_getres", "timespec_get", "time", "difftime", "gmtime", "localtime",
+      "nanosleep", "clock", "clock_gettime", "clock_getres", "timespec_get", "time", "difftime", "gmtime", "localtime",
       "gmtime_r", "localtime_r", "mktime", "strftime"
     ],
-    "fcntl.h": ["open", "fcntl"],
+    "fcntl.h": ["open", "openat", "fcntl"],
     "spawn.h": [
       "posix_spawn", "posix_spawnp", "posix_spawnattr_init", "posix_spawnattr_destroy",
       "posix_spawn_file_actions_init", "posix_spawn_file_actions_destroy",
@@ -41,7 +43,7 @@
     "signal.h": ["raise", "kill", "signal"],
     "sys/wait.h": ["wait", "waitpid"],
     "unistd.h": [
-      "read", "write", "dup", "dup2", "close", "fsync", "lseek", "fork", "execvp", "getpid", "getppid"
+      "read", "write", "dup", "dup2", "close", "fsync", "lseek", "fork", "execvp", "getpid", "getppid", "geteuid", "unlinkat", "ftruncate"
     ],
     "ctype.h": [
       "isalnum", "isalpha", "isblank", "iscntrl", "isdigit", "isgraph", "islower", "isprint", "ispunct",
@@ -88,7 +90,7 @@
     "btowc", "wctob", "mbsinit", "mbrlen", "mbrtowc", "wcrtomb", "mbsrtowcs", "wcsrtombs"
   ],
   "native_only": {
-    "stdio.h": ["dprintf", "fileno", "puts", "rename", "printf", "sscanf"],
+    "stdio.h": ["dprintf", "fileno", "puts", "rename", "renameat", "printf", "sscanf"],
     "stdlib.h": [
       "calloc", "mkdtemp", "realloc", "realpath", "getenv", "free", "malloc", "exit", "mkstemp",
       "unsetenv"
@@ -113,8 +115,8 @@
       "fputwc", "fputws", "getwc", "getwchar", "putwc", "putwchar", "ungetwc"
     ],
     "sys/stat.h": [
-      "lstat", "fstat", "fstatat", "chmod", "fchmod", "fchmodat", "mkdir", "mkdirat", "mkfifo", "mkfifoat",
-      "mknod", "mknodat", "umask"
+      "fstat", "fstatat", "fchmod", "fchmodat", "mkdir", "mkfifo", "mkfifoat",
+      "mknod", "mknodat"
     ],
     "dirent.h": ["readdir_r", "scandir", "alphasort"],
     "stdlib.h": ["strtold"]
@@ -165,6 +167,8 @@
       "EAI_BADFLAGS", "EAI_FAIL", "EAI_FAMILY", "EAI_MEMORY", "EAI_NONAME", "EAI_SERVICE", "EAI_SOCKTYPE",
       "EAI_SYSTEM", "EAI_OVERFLOW"
     ],
+    "poll.h": ["POLLIN", "POLLOUT", "POLLHUP", "POLLERR", "POLLNVAL"],
+    "sys/un.h": ["SunPathOffset", "SunPathCapacity"],
     "arpa/inet.h": ["INET_ADDRSTRLEN", "INET6_ADDRSTRLEN"],
     "sys/socket.h": [
       "AF_INET", "AF_INET6", "AF_UNIX", "AF_UNSPEC", "SOCK_STREAM", "SOCK_DGRAM", "SHUT_RD", "SHUT_WR",
@@ -178,7 +182,8 @@
     ],
     "locale.h": ["LC_ALL", "LC_COLLATE", "LC_CTYPE", "LC_MONETARY", "LC_NUMERIC", "LC_TIME"],
     "sys/wait.h": ["WNOHANG", "WUNTRACED", "WCONTINUED"],
-    "sys/stat.h": ["S_IFMT", "S_IFDIR", "S_IFREG"],
+    "sys/file.h": ["LOCK_SH", "LOCK_EX", "LOCK_NB"],
+    "sys/stat.h": ["S_IFMT", "S_IFDIR", "S_IFREG", "S_IFSOCK"],
     "dirent.h": ["DT_UNKNOWN", "DT_DIR", "DT_REG", "DT_LNK"],
     "sys/time.h": ["ITIMER_REAL", "ITIMER_VIRTUAL", "ITIMER_PROF"],
     "time.h": [
@@ -203,7 +208,7 @@
       "INT_MIN", "INT_MAX"
     ],
     "fcntl.h": [
-      "F_DUPFD", "F_GETFD", "F_SETFD", "F_GETFL", "F_SETFL", "FD_CLOEXEC", "F_DUPFD_CLOEXEC", "O_RDONLY",
+      "AT_REMOVEDIR", "F_DUPFD", "F_GETFD", "F_SETFD", "F_GETFL", "F_SETFL", "FD_CLOEXEC", "F_DUPFD_CLOEXEC", "O_RDONLY",
       "O_WRONLY", "O_RDWR", "O_ACCMODE", "O_APPEND", "O_CLOEXEC", "O_CREAT", "O_DSYNC", "O_EXCL",
       "O_DIRECTORY", "O_NOFOLLOW", "O_NOCTTY", "O_NONBLOCK", "O_SYNC", "O_TRUNC", "S_IRUSR", "S_IWUSR",
       "S_IXUSR", "S_IRWXU", "S_IRGRP", "S_IWGRP", "S_IXGRP", "S_IRWXG", "S_IROTH", "S_IWOTH", "S_IXOTH",
@@ -231,7 +236,7 @@
       "mach_timebase_info", "mach_wait_until", "mach_approximate_time", "mach_continuous_time",
       "mach_continuous_approximate_time"
     ],
-    "fcntl": ["F_GETPATH"]
+    "fcntl": ["F_GETPATH", "F_FULLFSYNC"]
   },
   "linux": {
     "aliases": {

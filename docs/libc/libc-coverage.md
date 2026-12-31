@@ -389,7 +389,7 @@ start, reads the prefix into writable storage and closes the duplicate.
 ## B7 file opening and flags
 
 Run `python3 tools/libc/bindings-audit.py --header fcntl.h` for the fixed arguments
-and variadic declarations of open and fcntl. Darwin arm64 uses explicit
+and variadic declarations of open, openat and fcntl. Darwin arm64 uses explicit
 underscore prefixes. Both glibc Linux architectures use the public names.
 The native integer probe enables POSIX.1-2008 on glibc to expose close-on-exec
 flags and compares each selected value with the host header.
@@ -397,7 +397,7 @@ flags and compares each selected value with the host header.
 The consumer combines O_RDONLY and O_CLOEXEC with O_DIRECTORY and
 O_NOFOLLOW. The test compares the folded open arguments with Clang's
 [native header values](https://github.com/jacogr/xllc/issues/622).
-F_GETPATH remains Darwin-only.
+F_GETPATH and F_FULLFSYNC are Darwin-only.
 
 | Profile | O_DIRECTORY | O_NOFOLLOW | Combined mask |
 |---|---:|---:|---:|
@@ -495,20 +495,20 @@ the returned pointer and the derived name address.
 
 ### File status and timestamps
 
-Run `python3 tools/libc/bindings-audit.py --header sys/stat.h` to check `stat`,
-the two timestamp functions and thirteen deferrals. The
+Run `python3 tools/libc/bindings-audit.py --header sys/stat.h` to check `stat`, `lstat`,
+`chmod`, `mkdirat`, `umask`, the two timestamp functions and nine deferrals. The
 [native caller](../../tests/libc/native/stat.xlls) compares its record and field
 layout with [host C](../../tests/libc/native/stat.c) before calling `stat`.
 
-| Host | Record bytes | Alignment | Mode offset | Mode bytes |
-|---|---:|---:|---:|---:|
-| Darwin arm64 | 144 | 8 | 4 | 2 |
-| Linux arm64 | 128 | 8 | 16 | 4 |
-| Linux x86-64 | 144 | 8 | 24 | 4 |
+| Host | Record bytes | Alignment | Mode offset | Mode bytes | UID offset (4 bytes) |
+|---|---:|---:|---:|---:|---:|
+| Darwin arm64 | 144 | 8 | 4 | 2 | 16 |
+| Linux arm64 | 128 | 8 | 16 | 4 | 24 |
+| Linux x86-64 | 144 | 8 | 24 | 4 | 28 |
 
 The C prototype check preserves the read-only path and writable output.
 The address probe compares the linked symbol and lowered signature. The
-integer probes compare `S_IFMT`, `S_IFDIR` and `S_IFREG` with the host
+integer probes compare `S_IFMT`, `S_IFDIR`, `S_IFREG` and `S_IFSOCK` with the host
 macros. The caller checks the directory and regular file cases separately.
 
 For the timestamp functions the C probe checks the const
@@ -521,10 +521,13 @@ cover null and read-only pairs for both setters. Rejection cases cover a
 single timestamp, a short array and a pair of calendar records.
 
 The [stat layout review](https://github.com/jacogr/xllc-bindings-libc/issues/10) tracks
-the remaining fields and related interfaces. The
-[fixed argument review](https://github.com/jacogr/xllc/issues/632) tracks
-Darwin's `i16 zeroext` mode arguments and the `umask` return attribute.
-The variadic creation mode used by `open` has different promotion rules.
+the remaining fields and related interfaces. The [native calls](../../tests/libc/native/open.c)
+check Darwin's `i16 zeroext` modes and `umask` result against emitted calls,
+including the contrast with the promoted i32 creation mode for `openat`.
+The [private directory test](../../tests/libc/native/local.xlls) exercises
+directory-relative creation, truncation, rename, conflicting locks and removal.
+It also binds a filesystem socket, checks type and owner, polls for a connection
+and attempts a broken write with SIGPIPE suppressed.
 
 ## B10 processes and child status
 

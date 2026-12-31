@@ -12,6 +12,9 @@ The [maintained disk bindings](../../bindings/libc) cover the compiler's libc an
 | Header | Functions exposed to callers |
 |---|---|
 | [arpa/inet.h](../../bindings/libc/arpa/inet.h.xlls) | inet_pton, inet_ntop and text buffer capacities |
+| [sys/un.h](../../bindings/libc/sys/un.h.xlls) | %SockaddrUn, SunPathOffset, SunPathCapacity |
+| [poll.h](../../bindings/libc/poll.h.xlls) | %Pollfd, %Nfds, poll and readiness flags |
+| [sys/file.h](../../bindings/libc/sys/file.h.xlls) | flock, LOCK_SH, LOCK_EX, LOCK_NB |
 | [sys/socket.h](../../bindings/libc/sys/socket.h.xlls) | Socket descriptors, addresses, options, transfers and shutdown |
 | [netdb.h](../../bindings/libc/netdb.h.xlls) | getaddrinfo, freeaddrinfo, getnameinfo, gai_strerror, %Addrinfo and conversion flags and errors |
 | [netinet/in.h](../../bindings/libc/netinet/in.h.xlls) | %SockaddrIn, %SockaddrIn6, IPPROTO_TCP and IPPROTO_UDP |
@@ -28,16 +31,16 @@ The [maintained disk bindings](../../bindings/libc) cover the compiler's libc an
 | [inttypes.h](../../bindings/libc/inttypes.h.xlls) | strtoimax, strtoumax |
 | [string.h](../../bindings/libc/string.h.xlls) | C11 memory and string functions from §7.24, excluding optional Annex K |
 | [strings.h](../../bindings/libc/strings.h.xlls) | ffs, strcasecmp, strncasecmp and the legacy bcmp, bcopy, bzero, index, rindex |
-| [stdio.h](../../bindings/libc/stdio.h.xlls) | printf, fprintf, snprintf, puts, dprintf, fopen, fread, fwrite, fgets, fputs, fgetc, fputc, feof, clearerr, ferror, fclose, tmpfile, fileno, fseek, ftell, rewind, fflush, rename, scanf, fscanf, sscanf |
-| [unistd.h](../../bindings/libc/unistd.h.xlls) | read, write, getpid, getppid, fork, dup, dup2, close, execvp, _exit, fsync, unlink, readlink, rmdir, link, lseek, access |
+| [stdio.h](../../bindings/libc/stdio.h.xlls) | printf, fprintf, snprintf, puts, dprintf, fopen, fread, fwrite, fgets, fputs, fgetc, fputc, feof, clearerr, ferror, fclose, tmpfile, fileno, fseek, ftell, rewind, fflush, rename, renameat, scanf, fscanf, sscanf |
+| [unistd.h](../../bindings/libc/unistd.h.xlls) | read, write, geteuid, getpid, getppid, fork, dup, dup2, close, execvp, _exit, fsync, ftruncate, unlink, unlinkat, readlink, rmdir, link, lseek, access |
 | [dirent.h](../../bindings/libc/dirent.h.xlls) | %DIR, opendir, fdopendir, dirfd, readdir, rewinddir, telldir, seekdir, closedir |
-| [fcntl.h](../../bindings/libc/fcntl.h.xlls) | open, fcntl, access modes and descriptor flags |
-| [sys/stat.h](../../bindings/libc/sys/stat.h.xlls) | stat, %Stat.mode, S_IFMT, S_IFDIR, S_IFREG, futimens, utimensat |
+| [fcntl.h](../../bindings/libc/fcntl.h.xlls) | open, openat, fcntl, access modes and descriptor flags |
+| [sys/stat.h](../../bindings/libc/sys/stat.h.xlls) | stat, lstat, %Stat.mode, %Stat.uid, chmod, mkdirat, umask, S_IFMT, S_IFDIR, S_IFREG, S_IFSOCK, futimens, utimensat |
 | [spawn.h](../../bindings/libc/spawn.h.xlls) | posix_spawn, posix_spawnp, %SpawnAttr and %SpawnFileActions initialization and destruction, addclose, adddup2 |
 | [signal.h](../../bindings/libc/signal.h.xlls) | raise, kill, signal and selected signal numbers |
 | [sys/wait.h](../../bindings/libc/sys/wait.h.xlls) | wait, waitpid, WNOHANG, WUNTRACED, WCONTINUED |
 | [sys/time.h](../../bindings/libc/sys/time.h.xlls) | gettimeofday, getitimer, setitimer, utimes and interval timer identifiers |
-| [time.h](../../bindings/libc/time.h.xlls) | clock, clock_gettime, clock_getres, timespec_get, clock identifiers, time, difftime, gmtime, localtime, gmtime_r, localtime_r, mktime, strftime |
+| [time.h](../../bindings/libc/time.h.xlls) | nanosleep, clock, clock_gettime, clock_getres, timespec_get, clock identifiers, time, difftime, gmtime, localtime, gmtime_r, localtime_r, mktime, strftime |
 | [float.h](../../bindings/libc/float.h.xlls) | float and double limits, plus integer metadata for all three precisions |
 | [limits.h](../../bindings/libc/limits.h.xlls) | integer bounds, CHAR_BIT and MB_LEN_MAX |
 | [errno.h](../../bindings/libc/errno.h.xlls) | errno_location and shared error codes |
@@ -291,6 +294,21 @@ define i32 @main() {
 }
 ```
 
+### Unix sockets and polling
+
+For a filesystem Unix socket, zero a `%SockaddrUn` from `<sys/un.h>` and set
+`sun_family` to `&AF_UNIX`. Reject embedded NULs and paths of
+`&SunPathCapacity` bytes or more (104 on Darwin, 108 on Linux). Copy the
+path and its terminating NUL into `sun_path`. Pass `&SunPathOffset` plus
+the copied byte count as the i32 length to `@bind` and `@connect`. On Darwin
+also store that length in `sun_len`. Suppress SIGPIPE with the Darwin
+`&SO_NOSIGPIPE` socket option or the Linux `&MSG_NOSIGNAL` send flag.
+
+The [local socket example](../../tests/libc/native/local.xlls) waits for
+`&POLLIN` with `@poll`. Pass writable `%Pollfd` entries, a `%Nfds` count
+(i32 on Darwin, i64 on Linux) and a timeout in milliseconds. Check
+`revents` for each descriptor, including error and hangup bits.
+
 ### Numeric addresses
 
 Import `&AF_INET` or `&AF_INET6` from `<sys/socket.h>`. Pass the family,
@@ -486,7 +504,21 @@ its parent or opening the target.
 Only read `~info/mode` after a zero return. Zero-extend this unsigned field
 from i16 on Darwin arm64 or i32 on Linux arm64 and x86-64. Mask it with
 `&S_IFMT` before comparing with `&S_IFDIR` or `&S_IFREG`. Other file kinds
-can match neither constant. The remaining storage is reserved for libc.
+can match neither constant. Use `@lstat` to examine the final component
+without following a symlink. Compare the masked mode with `&S_IFSOCK`
+and `~info/uid` with `@geteuid()` for a socket owned by the effective user.
+All storage beyond mode and uid is reserved for libc.
+
+Resolve relative paths at a directory descriptor with `@mkdirat`, `@openat`,
+`@renameat` and `@unlinkat` (use `&AT_REMOVEDIR` for directories).
+Pass the creation mode to variadic `@openat` as i32. Fixed modes for
+`@mkdirat`, `@chmod` and `@umask`, including the previous mask returned
+by `@umask`, use zero-extended i16 on Darwin and i32 on Linux.
+`@ftruncate` takes an i64 length. For nonblocking `@flock`, combine
+`&LOCK_NB` with `&LOCK_SH` or `&LOCK_EX`. Darwin exposes `&F_FULLFSYNC`
+for `@fcntl`. For a timed retry pass a `%Timespec` pointer to `@nanosleep`
+and writable remaining time storage or null.
+
 See the [native caller](../../tests/libc/native/stat.xlls).
 
 ### File timestamps

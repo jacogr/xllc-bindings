@@ -2,7 +2,7 @@
 ; SPDX-License-Identifier: MIT OR Apache-2.0
 
 &import <sys/stat.h> { %Stat, @stat, &S_IFMT, &S_IFDIR, &S_IFREG }
-declare i32 @stat_layout(i64, i64, i64, i64)
+declare i32 @stat_layout(i64, i64, i64, i64, i64, i64)
 
 ; Zero-extend the unsigned mode before applying the common mask.
 &cfg(os = "darwin") {
@@ -18,7 +18,9 @@ define i32 @main(i32 %argc, ptr(ptr) %argv) {
 	%base = ptrtoint ptr &addr(~info) to i64
 	%field = ptrtoint ptr &addr(~info/mode) to i64
 	%offset = sub i64 %field, %base
-	%ok = @stat_layout(&sizeof(%Stat), &alignof(%Stat), %offset, &sizeof(~info/mode))
+	%owner = ptrtoint ptr &addr(~info/uid) to i64
+	%uid_offset = sub i64 %owner, %base
+	%ok = @stat_layout(&sizeof(%Stat), &alignof(%Stat), %offset, &sizeof(~info/mode), %uid_offset, &sizeof(~info/uid))
 	; A wrong record could let the next call overwrite adjacent storage.
 	&if icmp eq i32 %ok, 0 { &ret 1 }
 	; A zero status makes the mode field available.

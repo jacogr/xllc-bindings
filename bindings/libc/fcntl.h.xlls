@@ -4,6 +4,9 @@
 ; Open a NUL-terminated path. O_CREAT requires a promoted mode argument.
 declare i32 @open(ptr(&const i8), i32, ...)
 
+; Resolve relative to the directory descriptor. Pass the promoted mode with O_CREAT.
+declare i32 @openat(i32, ptr(&const i8), i32, ...)
+
 ; Inspect descriptor flags, duplicate above stderr or set close-on-exec.
 declare i32 @fcntl(i32, i32, ...)
 
@@ -37,6 +40,8 @@ declare i32 @fcntl(i32, i32, ...)
 &cfg(os = "darwin") {
 	; Darwin file status and descriptor flags.
 	&const F_GETPATH = 50
+	&const F_FULLFSYNC = 51
+	&const AT_REMOVEDIR = 128
 	&const F_DUPFD_CLOEXEC = 67
 	&const O_APPEND = 8
 	&const O_CLOEXEC = 16777216
@@ -52,6 +57,7 @@ declare i32 @fcntl(i32, i32, ...)
 }
 &cfg(os = "linux") {
 	; These flags agree on both supported glibc architectures.
+	&const AT_REMOVEDIR = 512
 	&const F_DUPFD_CLOEXEC = 1030
 	&const O_APPEND = 1024
 	&const O_CLOEXEC = 524288
@@ -71,5 +77,6 @@ declare i32 @fcntl(i32, i32, ...)
 		&const O_DIRECTORY = 65536
 		&const O_NOFOLLOW = 131072
 	}
+	; @skip F_FULLFSYNC — Darwin-specific storage flush command
 	; @skip F_GETPATH — use /proc/self/fd for descriptor paths
 }

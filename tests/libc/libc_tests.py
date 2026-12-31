@@ -106,6 +106,10 @@ def check_integer_constants(abi, clang, constants, expanded):
 	for key, groups in constants.items():
 		# Use a separate translation unit per header to avoid incidental macro definitions.
 		probe = [abi["probe_header"](key)]
+		if key == "sys/un.h":
+			# Public helpers mirror the native record, including room for the terminator.
+			probe.extend(["#include <stddef.h>", "#define SunPathOffset ((int)offsetof(struct sockaddr_un, sun_path))",
+				"#define SunPathCapacity ((int)sizeof(((struct sockaddr_un *)0)->sun_path))"])
 		if key == "dirent.h":
 			# Compare the two public byte offsets directly with the native record.
 			probe.extend(["#include <stddef.h>", "#define DirentTypeOffset offsetof(struct dirent, d_type)",
@@ -221,6 +225,30 @@ def check_open_calls(abi, clang, bitcode):
 		expected, actual = arguments(native, name), arguments(imported, name)
 		if len(expected) != count or actual != expected:
 			sys.exit(f"native_c_bindings: expected {name} arguments {expected}, got {actual}")
+
+
+def check_mode_calls(abi, clang, bitcode):
+	"""Check actual creation modes and the umask result against native Clang calls."""
+	flags = [*binding_sdk_flags(), "-S", "-emit-llvm", "-O0", "-o", "-"]
+	native = subprocess.check_output([*clang, *flags, "-std=c11", "-fno-builtin",
+		"tests/libc/native/open.c"], text=True, timeout=30)
+	imported = subprocess.check_output([*clang, *flags, bitcode], text=True, timeout=30)
+
+	def modes(ir):
+		# Compare the return convention and last constant mode, ignoring register names.
+		for result, symbol, args in re.findall(r"call ((?:zeroext )?i(?:16|32)) (?:\(i32, ptr, i32, \.\.\.\) )?(@\S+?)\(([^)]+)\)", ir):
+			name = abi["linker_name"](symbol)
+			if name == abi["linker_name"]("@openat") and args.count(",") != 3:
+				continue  # No creation mode on a three-argument openat.
+			mode = args.split(", ")[-1].replace("noundef ", "")
+			if re.fullmatch(r"i(?:16|32) (?:zeroext )?\d+", mode):
+				yield name, (result, mode)
+
+	expected, actual = dict(modes(native)), dict(modes(imported))
+	for symbol in ("@umask", "@chmod", "@mkdirat", "@openat"):
+		name = abi["linker_name"](symbol)
+		if name not in expected or actual.get(name) != expected[name]:
+			sys.exit(f"native_c_bindings: {symbol} expected {expected.get(name)}, got {actual.get(name)}")
 
 
 def check_layouts(abi, driver, env, clang, work, host, declarations):
@@ -598,6 +626,15 @@ def native_c_bindings():
 			check_source_types(abi, functions, reviewed, clang)
 			check_consumers(driver, env)
 			run_consumer("tests/libc/native/stat.xlls", work / "stat", inputs=("-std=c11", "tests/libc/native/stat.c"))
+			# Short relative socket paths fit even when the checkout path exceeds sun_path.
+			local = work / "local"
+			link_consumer("tests/libc/native/local.xlls", local)
+			check_mode_calls(abi, clang, local.with_suffix(".bc"))
+			scratch = work / "scratch"
+			scratch.mkdir()
+			subprocess.run([local.resolve()], cwd=scratch, check=True, timeout=15)
+			if any(scratch.iterdir()):
+				sys.exit("native_c_bindings: local socket or directory left behind")
 			# Streams need an existing file, its directory and a missing path.
 			run_consumer("tests/libc/native/streams.xlls", work / "streams",
 				work / "streams.bc", work, work / "absent", timeout=10)

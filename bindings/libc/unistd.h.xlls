@@ -7,6 +7,15 @@ declare i64 @read(i32, ptr, i64)
 ; Write from a read-only buffer, returning progress or a negative error.
 declare i64 @write(i32, ptr(&const), i64)
 
+; Compare the unsigned effective user ID with a successful stat result.
+declare i32 @geteuid()
+
+; Resize a writable file to a signed off_t byte length.
+declare i32 @ftruncate(i32, i64)
+
+; Pass zero for files or AT_REMOVEDIR from <fcntl.h> for directories.
+declare i32 @unlinkat(i32, ptr(&const i8), i32)
+
 ; Return the calling process identifier.
 declare i32 @getpid()
 
