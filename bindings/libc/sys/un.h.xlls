@@ -1,0 +1,15 @@
+; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+; Filesystem addresses require a trailing NUL within sun_path.
+; Zero the record and reject path byte counts >= SunPathCapacity before copying.
+&const SunPathOffset = 2
+&cfg(os = "darwin") {
+	; Set sun_len to the supplied address length.
+	&const SunPathCapacity = 104
+	%SockaddrUn = &struct { sun_len: i8, sun_family: i8, sun_path: [104 x i8] }
+}
+&cfg(os = "linux") {
+	&const SunPathCapacity = 108
+	%SockaddrUn = &struct { sun_family: i16, sun_path: [108 x i8] }
+}

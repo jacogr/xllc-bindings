@@ -1,0 +1,8 @@
+; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+; Combine LOCK_NB with either lock kind to avoid waiting for a conflicting holder.
+&const LOCK_SH = 1
+&const LOCK_EX = 2
+&const LOCK_NB = 4
+declare i32 @flock(i32, i32)

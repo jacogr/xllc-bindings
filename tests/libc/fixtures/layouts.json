@@ -7,6 +7,21 @@
     "PthreadAttr": {"header": "pthread.h", "typedef": "pthread_attr_t", "opaque": ["darwin", "linux"]},
     "Mbstate": {"header": "wchar.h", "typedef": "mbstate_t", "opaque": ["darwin", "linux"]},
     "Lconv": {"header": "locale.h", "tag": "lconv", "opaque": ["darwin", "linux"]},
+    "Pollfd": {
+      "header": "poll.h", "tag": "pollfd",
+      "fields": {"fd": ["int", "i32"], "events": ["short", "i16"], "revents": ["short", "i16"]}
+    },
+    "Nfds": {"header": "poll.h", "typedef": "nfds_t"},
+    "SockaddrUn": {
+      "header": "sys/un.h", "tag": "sockaddr_un", "fields": {},
+      "platform": {
+        "darwin": {
+          "sun_len": ["unsigned char", "i8"], "sun_family": ["unsigned char", "i8"],
+          "sun_path": ["char *", "[104 x i8]"]
+        },
+        "linux": {"sun_family": ["unsigned short", "i16"], "sun_path": ["char *", "[108 x i8]"]}
+      }
+    },
     "SockaddrIn": {
       "header": "netinet/in.h", "tag": "sockaddr_in",
       "fields": {

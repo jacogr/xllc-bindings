@@ -62,7 +62,7 @@ def aliases(host):
 
 
 def fcntl_omissions(host):
-	"""Only Darwin provides the descriptor path command."""
+	"""Only Darwin provides these descriptor commands."""
 	return set(DARWIN["fcntl"]) if host == "linux" else set()
 
 
@@ -111,6 +111,9 @@ def required_constants(host, arch):
 	groups.setdefault("float.h", {}).setdefault(("int", 32), []).extend(FLOAT_INTEGERS)
 	if host == "darwin":
 		groups["fcntl.h"]["int", 32].extend(DARWIN["fcntl"])
+		groups["sys/socket.h"]["int", 32].append("SO_NOSIGPIPE")
+	else:
+		groups["sys/socket.h"]["int", 32].append("MSG_NOSIGNAL")
 	wide = "unsigned int" if (host, arch) == ("linux", "aarch64") else "int"
 	groups.setdefault("wchar.h", {}).setdefault((wide, 32), []).extend(("WCHAR_MIN", "WCHAR_MAX"))
 	return groups
@@ -119,7 +122,7 @@ def required_constants(host, arch):
 def probe_header(header):
 	"""Select the native feature profile needed by each reviewed header."""
 	prefix = ""
-	if header in ("dirent.h", "sys/stat.h"):
+	if header in ("dirent.h", "sys/stat.h", "sys/socket.h", "sys/un.h", "poll.h", "sys/file.h"):
 		# Include DT_* extensions and the file creation interfaces under strict C11.
 		# Older Clang exposes only the macOS deployment macro. New SDKs test the
 		# generic spelling and otherwise select the pre-10.8 dirfd macro.
@@ -132,7 +135,7 @@ def probe_header(header):
 #endif
 #endif
 """
-	if header in ("time.h", "semaphore.h", "pthread.h", "netdb.h", "sys/socket.h", "fcntl.h", "spawn.h", "sys/wait.h", "unistd.h"):
+	if header in ("time.h", "semaphore.h", "pthread.h", "netdb.h", "fcntl.h", "spawn.h", "sys/wait.h", "unistd.h"):
 		# Keep Darwin's full SDK profile including F_GETPATH.
 		prefix = "#ifdef __linux__\n#define _POSIX_C_SOURCE 200809L\n#endif\n"
 	if header in ("time.h", "signal.h", "sys/mman.h"):
@@ -192,6 +195,11 @@ _Static_assert(_Generic(&getaddrinfo, lookup: 1, default: 0), "getaddrinfo");
 _Static_assert(_Generic(&getnameinfo, format_address: 1, default: 0), "getnameinfo");
 _Static_assert(_Generic(&freeaddrinfo, void (*)(struct addrinfo *): 1, default: 0), "freeaddrinfo");
 _Static_assert(_Generic(&gai_strerror, const char *(*)(int): 1, default: 0), "gai_strerror");
+"""
+	if header == "poll.h":
+		# nfds_t is unsigned even though the timeout and return are signed.
+		source += """_Static_assert((nfds_t)-1 > 0, "unsigned poll count");
+_Static_assert(_Generic(&poll, int (*)(struct pollfd *, nfds_t, int): 1, default: 0), "poll");
 """
 	if header == "sys/socket.h":
 		# Result lengths and descriptor slots pass through opaque pointers.
@@ -285,14 +293,14 @@ def signatures(ir, *, extended=False):
 		# Ignore non-ABI pointer facts, leaving unfamiliar types and attributes unverified.
 		line = re.sub(r"\s+(?:noundef|nocapture|readonly|writeonly|noalias|nonnull)\b", "", line)
 		line = re.sub(r"\s*,\s*", ", ", line)
-		match = re.fullmatch(r"declare (ptr|i32|i64|void|float|double) (@[^ (]+)\(([^()]*)\)(?: #\d+)?", line)
-		if not match or (not extended and match[1] in ("void", "float", "double")):
+		match = re.fullmatch(r"declare (ptr|i32|i64|void|float|double|zeroext i16) (@[^ (]+)\(([^()]*)\)(?: #\d+)?", line)
+		if not match or (not extended and match[1] in ("void", "float", "double", "zeroext i16")):
 			# Keep the original string.h subset unchanged.
 			continue
 		# Require at least one fixed parameter before an optional final C ellipsis.
 		fixed = match[3].removesuffix(", ...") if extended else match[3]
 		# Floating slots are fixed arguments. No variadic promotions are inferred.
-		slot = r"(?:ptr|i32|i64|float|double)" if extended else r"(?:ptr|i32|i64)"
+		slot = r"(?:ptr|i32|i64|float|double|i16 zeroext)" if extended else r"(?:ptr|i32|i64)"
 		if (extended and not match[3]) or re.fullmatch(rf"{slot}(?:, {slot})*", fixed):
 			# Preserve argument order and arity independently of the physical name.
 			result[match[2]] = f"{match[1]}({match[3]})"

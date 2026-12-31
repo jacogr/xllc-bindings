@@ -1,0 +1,116 @@
+; Copyright (c) 2026 xllc contributors
+; SPDX-License-Identifier: MIT OR Apache-2.0
+
+&import <sys/un.h> { %SockaddrUn, &SunPathOffset, &SunPathCapacity }
+&import <sys/socket.h> { @socket, @bind, @listen, @connect, @accept, @send, @shutdown, &AF_UNIX, &SOCK_STREAM, &SHUT_WR }
+&import <poll.h> { %Pollfd, %Nfds, @poll, &POLLIN }
+&import <sys/stat.h> { %Stat, @lstat, &S_IFMT, &S_IFSOCK, @umask, @mkdirat, @chmod }
+&import <sys/file.h> { @flock, &LOCK_SH, &LOCK_EX, &LOCK_NB }
+&import <fcntl.h> { @open, @openat, &O_DIRECTORY, &O_RDWR, &O_CREAT, &O_EXCL, &AT_REMOVEDIR }
+&import <unistd.h> { @geteuid, @close, @unlink, @unlinkat, @ftruncate, @lseek }
+&import <stdio.h> { @renameat, &SEEK_END }
+&import <string.h> { @memcpy, @strlen }
+&import <time.h> { %Timespec, @nanosleep }
+
+&cfg(os = "darwin") {
+	&import <sys/socket.h> { @setsockopt, &SOL_SOCKET, &SO_NOSIGPIPE }
+	; Darwin stores the supplied byte count before its one-byte family.
+	define internal void @address_length(ptr(%SockaddrUn) %addr, i64 %length) {
+		%addr[]/sun_len = trunc i64 %length to i8
+		&ret
+	}
+	define internal i32 @mode(ptr(%Stat) %info) { &ret zext i16 %info[]/mode to i32 }
+	; Suppress SIGPIPE for the descriptor before attempting a broken write.
+	define internal i1 @broken_pipe(i32 %peer) {
+		~on: i32 = 1
+		&try icmp eq i32 &(@setsockopt(%peer, &SOL_SOCKET, &SO_NOSIGPIPE, &addr(~on), 4)), 0
+		&try icmp eq i32 &(@shutdown(%peer, &SHUT_WR)), 0
+		&ret icmp eq i64 &(@send(%peer, &z"x", 1, 0)), -1
+	}
+}
+&cfg(os = "linux") {
+	&import <sys/socket.h> { &MSG_NOSIGNAL }
+	; Linux takes the length only through the call argument.
+	define internal void @address_length(ptr(%SockaddrUn) %addr, i64 %length) { &ret }
+	define internal i32 @mode(ptr(%Stat) %info) { &ret %info[]/mode }
+	; Linux suppresses SIGPIPE per send.
+	define internal i1 @broken_pipe(i32 %peer) {
+		&try icmp eq i32 &(@shutdown(%peer, &SHUT_WR)), 0
+		&ret icmp eq i64 &(@send(%peer, &z"x", 1, &MSG_NOSIGNAL)), -1
+	}
+}
+
+; Use a terminated filesystem address and verify the resulting socket's owner.
+define internal i1 @local_socket(ptr(&const i8) %path) {
+	~addr: %SockaddrUn = zeroinitializer
+	%n = @strlen(%path)
+	&try icmp ult i64 %n, &SunPathCapacity
+	%bytes = add i64 %n, 1
+	%length = add i64 %bytes, &SunPathOffset
+	@memcpy(&addr(~addr/sun_path[0]), %path, %bytes)
+	@address_length(&addr(~addr), %length)
+	~addr/sun_family = &AF_UNIX
+	%server = @socket(&AF_UNIX, &SOCK_STREAM, 0)
+	&try icmp sge i32 %server, 0
+	&defer @close(%server)
+	&try icmp eq i32 &(@bind(%server, &addr(~addr), &(trunc i64 %length to i32))), 0
+	&defer @unlink(%path)
+	~info: %Stat
+	&try icmp eq i32 &(@lstat(%path, &addr(~info))), 0
+	&try icmp eq i32 ~info/uid, &(@geteuid())
+	&try icmp eq i32 &(and i32 &(@mode(&addr(~info))), &S_IFMT), &S_IFSOCK
+	&try icmp eq i32 &(@listen(%server, 1)), 0
+	%client = @socket(&AF_UNIX, &SOCK_STREAM, 0)
+	&try icmp sge i32 %client, 0
+	&defer @close(%client)
+	&try icmp eq i32 &(@connect(%client, &addr(~addr), &(trunc i64 %length to i32))), 0
+	~ready: %Pollfd = zeroinitializer
+	~ready/fd = %server
+	~ready/events = &POLLIN
+	~count: %Nfds = 1
+	&try icmp eq i32 &(@poll(&addr(~ready), ~count, 1000)), 1
+	&try icmp ne i16 &(and i16 ~ready/revents, &POLLIN), 0
+	%peer = @accept(%server, null, null)
+	&try icmp sge i32 %peer, 0
+	&defer @close(%peer)
+	&ret @broken_pipe(%peer)
+}
+
+; Separate opens must conflict under an exclusive lock, even within one process.
+define internal i1 @files(i32 %dir) {
+	%flags = or i32 &O_RDWR, &(or i32 &O_CREAT, &O_EXCL)
+	%first = call i32 (i32, ptr, i32, ...) @openat(i32 %dir, ptr &z"temp", i32 %flags, i32 384)
+	&try icmp sge i32 %first, 0
+	&defer @close(%first)
+	&try icmp eq i32 &(@ftruncate(%first, 19)), 0
+	&try icmp eq i32 &(@flock(%first, &(or i32 &LOCK_EX, &LOCK_NB))), 0
+	&try icmp eq i32 &(@renameat(%dir, &z"temp", %dir, &z"final")), 0
+	%second = call i32 (i32, ptr, i32, ...) @openat(i32 %dir, ptr &z"final", i32 &O_RDWR)
+	&try icmp sge i32 %second, 0
+	&defer @close(%second)
+	&try icmp eq i64 &(@lseek(%second, 0, &SEEK_END)), 19
+	%shared = or i32 &LOCK_SH, &LOCK_NB
+	&try icmp eq i32 &(@flock(%second, %shared)), -1
+	&try icmp eq i32 &(@flock(%first, %shared)), 0
+	&try icmp eq i32 &(@flock(%second, %shared)), 0
+	&ret icmp eq i32 &(@unlinkat(%dir, &z"final", 0)), 0
+}
+
+; The harness supplies a private empty working directory.
+define i32 @main() {
+	~interval: %Timespec = zeroinitializer
+	&if icmp ne i32 &(@nanosleep(&addr(~interval), null)), 0 { &ret 1 }
+	%old = @umask(63)
+	&defer @umask(%old)
+	&if !@local_socket(&z"endpoint") { &ret 2 }
+	%root = call i32 (ptr, i32, ...) @open(ptr &z".", i32 &O_DIRECTORY)
+	&if icmp slt i32 %root, 0 { &ret 3 }
+	&defer @close(%root)
+	&if icmp ne i32 &(@mkdirat(%root, &z"child", 448)), 0 { &ret 4 }
+	&if icmp ne i32 &(@chmod(&z"child", 448)), 0 { &ret 5 }
+	%dir = call i32 (i32, ptr, i32, ...) @openat(i32 %root, ptr &z"child", i32 &O_DIRECTORY)
+	&if icmp slt i32 %dir, 0 { &ret 6 }
+	&defer @close(%dir)
+	&if !@files(%dir) { &ret 7 }
+	&ret @unlinkat(%root, &z"child", &AT_REMOVEDIR)
+}

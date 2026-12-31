@@ -22,12 +22,14 @@
 
 ; Socket option levels and names are host values.
 &cfg(os = "darwin") {
+	&const SO_NOSIGPIPE = 4130
 	&const SOL_SOCKET = 65535
 	&const SO_TYPE = 4104
 	&const SO_ERROR = 4103
 	&const SO_REUSEADDR = 4
 }
 &cfg(os = "linux") {
+	&const MSG_NOSIGNAL = 16384
 	&const SOL_SOCKET = 1
 	&const SO_TYPE = 3
 	&const SO_ERROR = 4
