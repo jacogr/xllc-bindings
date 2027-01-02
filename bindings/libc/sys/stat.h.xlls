@@ -1,15 +1,17 @@
-; Copyright (c) 2026 xllc contributors
+; Copyright (c) 2026, 2027 xllc contributors
 ; SPDX-License-Identifier: MIT OR Apache-2.0
 
 &import "../time.h.xlls" { %Timespec }
 
-; Read mode and uid only after a zero return from stat or lstat.
+; Read dev, ino, mode, nlink and uid only after a successful metadata call.
 ; Reserved storage gives each verified profile its native stride and alignment.
 &cfg(os = "darwin") {
 	&cfg(arch = "aarch64") {
-		%Stat = &struct { reserved: i32, mode: i16, pad: i16, inode_slot: i64, uid: i32, tail: [15 x i64] }
+		%Stat = &struct { dev: i32, mode: i16, nlink: i16, ino: i64, uid: i32, tail: [15 x i64] }
 		declare i32 @stat(ptr(&const i8), ptr(%Stat))
 		declare i32 @lstat(ptr(&const i8), ptr(%Stat))
+		declare i32 @fstat(i32, ptr(%Stat))
+		declare i32 @fstatat(i32, ptr(&const i8), ptr(%Stat), i32)
 		&const S_IFMT = 61440
 		&const S_IFDIR = 16384
 		&const S_IFREG = 32768
@@ -18,18 +20,22 @@
 }
 &cfg(os = "linux") {
 	&cfg(arch = "aarch64") {
-		%Stat = &struct { reserved: [2 x i64], mode: i32, pad: i32, uid: i32, tail: [12 x i64] }
+		%Stat = &struct { dev: i64, ino: i64, mode: i32, nlink: i32, uid: i32, tail: [12 x i64] }
 		declare i32 @stat(ptr(&const i8), ptr(%Stat))
 		declare i32 @lstat(ptr(&const i8), ptr(%Stat))
+		declare i32 @fstat(i32, ptr(%Stat))
+		declare i32 @fstatat(i32, ptr(&const i8), ptr(%Stat), i32)
 		&const S_IFMT = 61440
 		&const S_IFDIR = 16384
 		&const S_IFREG = 32768
 		&const S_IFSOCK = 49152
 	}
 	&cfg(arch = "x86_64") {
-		%Stat = &struct { reserved: [3 x i64], mode: i32, uid: i32, tail: [14 x i64] }
+		%Stat = &struct { dev: i64, ino: i64, nlink: i64, mode: i32, uid: i32, tail: [14 x i64] }
 		declare i32 @stat(ptr(&const i8), ptr(%Stat))
 		declare i32 @lstat(ptr(&const i8), ptr(%Stat))
+		declare i32 @fstat(i32, ptr(%Stat))
+		declare i32 @fstatat(i32, ptr(&const i8), ptr(%Stat), i32)
 		&const S_IFMT = 61440
 		&const S_IFDIR = 16384
 		&const S_IFREG = 32768
@@ -56,9 +62,6 @@
 declare i32 @futimens(i32, ptr(&const [2 x %Timespec]))
 ; Resolve a relative path against the directory descriptor. Borrow the pair or pass null.
 declare i32 @utimensat(i32, ptr(&const i8), ptr(&const [2 x %Timespec]), i32)
-
-; @skip fstat — descriptor metadata requires a separate binding review.
-; @skip fstatat — directory-relative lookup and flags require a separate binding review.
 
 ; @skip fchmod — Darwin mode_t requires a fixed zeroext i16 argument.
 ; @skip fchmodat — Darwin mode_t requires a fixed zeroext i16 argument.

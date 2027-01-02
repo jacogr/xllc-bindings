@@ -1,8 +1,8 @@
-; Copyright (c) 2026 xllc contributors
+; Copyright (c) 2026, 2027 xllc contributors
 ; SPDX-License-Identifier: MIT OR Apache-2.0
 
 &import <sys/stat.h> { %Stat, @stat, &S_IFMT, &S_IFDIR, &S_IFREG }
-declare i32 @stat_layout(i64, i64, i64, i64, i64, i64)
+declare i32 @stat_layout(i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64)
 
 ; Zero-extend the unsigned mode before applying the common mask.
 &cfg(os = "darwin") {
@@ -20,7 +20,12 @@ define i32 @main(i32 %argc, ptr(ptr) %argv) {
 	%offset = sub i64 %field, %base
 	%owner = ptrtoint ptr &addr(~info/uid) to i64
 	%uid_offset = sub i64 %owner, %base
-	%ok = @stat_layout(&sizeof(%Stat), &alignof(%Stat), %offset, &sizeof(~info/mode), %uid_offset, &sizeof(~info/uid))
+	%dev = ptrtoint ptr &addr(~info/dev) to i64
+	%ino = ptrtoint ptr &addr(~info/ino) to i64
+	%links = ptrtoint ptr &addr(~info/nlink) to i64
+	%ok = @stat_layout(&sizeof(%Stat), &alignof(%Stat), %offset, &sizeof(~info/mode), %uid_offset, &sizeof(~info/uid),
+		&(sub i64 %dev, %base), &sizeof(~info/dev), &(sub i64 %ino, %base), &sizeof(~info/ino),
+		&(sub i64 %links, %base), &sizeof(~info/nlink))
 	; A wrong record could let the next call overwrite adjacent storage.
 	&if icmp eq i32 %ok, 0 { &ret 1 }
 	; A zero status makes the mode field available.
