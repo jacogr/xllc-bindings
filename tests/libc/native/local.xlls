@@ -1,13 +1,13 @@
-; Copyright (c) 2026 xllc contributors
+; Copyright (c) 2026, 2027 xllc contributors
 ; SPDX-License-Identifier: MIT OR Apache-2.0
 
 &import <sys/un.h> { %SockaddrUn, &SunPathOffset, &SunPathCapacity }
 &import <sys/socket.h> { @socket, @bind, @listen, @connect, @accept, @send, @shutdown, &AF_UNIX, &SOCK_STREAM, &SHUT_WR }
 &import <poll.h> { %Pollfd, %Nfds, @poll, &POLLIN }
-&import <sys/stat.h> { %Stat, @lstat, &S_IFMT, &S_IFSOCK, @umask, @mkdirat, @chmod }
+&import <sys/stat.h> { %Stat, @fstat, @fstatat, @lstat, &S_IFMT, &S_IFSOCK, @umask, @mkdirat, @chmod }
 &import <sys/file.h> { @flock, &LOCK_SH, &LOCK_EX, &LOCK_NB }
-&import <fcntl.h> { @open, @openat, &O_DIRECTORY, &O_RDWR, &O_CREAT, &O_EXCL, &AT_REMOVEDIR }
-&import <unistd.h> { @geteuid, @close, @unlink, @unlinkat, @ftruncate, @lseek }
+&import <fcntl.h> { @open, @openat, &O_DIRECTORY, &O_RDWR, &O_CREAT, &O_EXCL, &AT_REMOVEDIR, &AT_SYMLINK_NOFOLLOW }
+&import <unistd.h> { @link, @geteuid, @close, @unlink, @unlinkat, @ftruncate, @lseek }
 &import <stdio.h> { @renameat, &SEEK_END }
 &import <string.h> { @memcpy, @strlen }
 &import <time.h> { %Timespec, @nanosleep }
@@ -76,6 +76,44 @@ define internal i1 @local_socket(ptr(&const i8) %path) {
 	&ret @broken_pipe(%peer)
 }
 
+; Fixture setup only. The symlink target is relative to child.
+declare i32 @symlink(ptr(&const i8), ptr(&const i8))
+
+define internal i1 @identity(i32 %dir, i32 %fd) {
+	~held: %Stat
+	~named: %Stat
+	&try icmp eq i32 &(@fstat(%fd, &addr(~held))), 0
+	&try icmp eq i32 &(@fstatat(%dir, &z"temp", &addr(~named), 0)), -1
+	&try icmp eq i32 &(@fstatat(%dir, &z"final", &addr(~named), &AT_SYMLINK_NOFOLLOW)), 0
+	&try icmp eq i64 ~held/ino, ~named/ino
+	&cfg(os = "darwin") {
+		&try icmp eq i32 ~held/dev, ~named/dev
+	}
+	&cfg(os = "linux") {
+		&try icmp eq i64 ~held/dev, ~named/dev
+	}
+	&try icmp eq i32 &(@link(&z"child/final", &z"child/alias")), 0
+	&try icmp eq i32 &(@fstat(%fd, &addr(~held))), 0
+	&try icmp eq &typeof(~held/nlink) ~held/nlink, 2
+	&try icmp eq i32 &(@symlink(&z"alias", &z"child/sym")), 0
+	&try icmp eq i32 &(@fstatat(%dir, &z"sym", &addr(~named), 0)), 0
+	&try icmp eq i64 ~held/ino, ~named/ino
+	&try icmp eq i32 &(@fstatat(%dir, &z"sym", &addr(~named), &AT_SYMLINK_NOFOLLOW)), 0
+	&try icmp ne i64 ~held/ino, ~named/ino
+	&try icmp eq i32 &(@unlinkat(%dir, &z"sym", 0)), 0
+	&try icmp eq i32 &(@unlinkat(%dir, &z"alias", 0)), 0
+	; Replace the name while the locked descriptor still refers to the old file.
+	%flags = or i32 &O_RDWR, &(or i32 &O_CREAT, &O_EXCL)
+	%new = call i32 (i32, ptr, i32, ...) @openat(i32 %dir, ptr &z"replacement", i32 %flags, i32 384)
+	&try icmp sge i32 %new, 0
+	&defer @close(%new)
+	&try icmp eq i32 &(@renameat(%dir, &z"replacement", %dir, &z"final")), 0
+	&try icmp eq i32 &(@fstat(%fd, &addr(~held))), 0
+	&try icmp eq &typeof(~held/nlink) ~held/nlink, 0
+	&try icmp eq i32 &(@fstatat(%dir, &z"final", &addr(~named), 0)), 0
+	&ret icmp ne i64 ~held/ino, ~named/ino
+}
+
 ; Separate opens must conflict under an exclusive lock, even within one process.
 define internal i1 @files(i32 %dir) {
 	%flags = or i32 &O_RDWR, &(or i32 &O_CREAT, &O_EXCL)
@@ -93,6 +131,7 @@ define internal i1 @files(i32 %dir) {
 	&try icmp eq i32 &(@flock(%second, %shared)), -1
 	&try icmp eq i32 &(@flock(%first, %shared)), 0
 	&try icmp eq i32 &(@flock(%second, %shared)), 0
+	&try @identity(%dir, %first)
 	&ret icmp eq i32 &(@unlinkat(%dir, &z"final", 0)), 0
 }
 

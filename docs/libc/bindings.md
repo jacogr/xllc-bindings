@@ -1,5 +1,5 @@
 <!--
-Copyright (c) 2026 xllc contributors
+Copyright (c) 2026, 2027 xllc contributors
 SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
@@ -34,8 +34,8 @@ The [maintained disk bindings](../../bindings/libc) cover the compiler's libc an
 | [stdio.h](../../bindings/libc/stdio.h.xlls) | printf, fprintf, snprintf, puts, dprintf, fopen, fread, fwrite, fgets, fputs, fgetc, fputc, feof, clearerr, ferror, fclose, tmpfile, fileno, fseek, ftell, rewind, fflush, rename, renameat, scanf, fscanf, sscanf |
 | [unistd.h](../../bindings/libc/unistd.h.xlls) | read, write, geteuid, getpid, getppid, fork, dup, dup2, close, execvp, _exit, fsync, ftruncate, unlink, unlinkat, readlink, rmdir, link, lseek, access |
 | [dirent.h](../../bindings/libc/dirent.h.xlls) | %DIR, opendir, fdopendir, dirfd, readdir, rewinddir, telldir, seekdir, closedir |
-| [fcntl.h](../../bindings/libc/fcntl.h.xlls) | open, openat, fcntl, access modes and descriptor flags |
-| [sys/stat.h](../../bindings/libc/sys/stat.h.xlls) | stat, lstat, %Stat.mode, %Stat.uid, chmod, mkdirat, umask, S_IFMT, S_IFDIR, S_IFREG, S_IFSOCK, futimens, utimensat |
+| [fcntl.h](../../bindings/libc/fcntl.h.xlls) | open, openat, fcntl, access modes, descriptor flags, AT_SYMLINK_NOFOLLOW, AT_REMOVEDIR |
+| [sys/stat.h](../../bindings/libc/sys/stat.h.xlls) | stat, lstat, fstat, fstatat, %Stat.dev, %Stat.ino, %Stat.mode, %Stat.nlink, %Stat.uid, chmod, mkdirat, umask, S_IFMT, S_IFDIR, S_IFREG, S_IFSOCK, futimens, utimensat |
 | [spawn.h](../../bindings/libc/spawn.h.xlls) | posix_spawn, posix_spawnp, %SpawnAttr and %SpawnFileActions initialization and destruction, addclose, adddup2 |
 | [signal.h](../../bindings/libc/signal.h.xlls) | raise, kill, signal and selected signal numbers |
 | [sys/wait.h](../../bindings/libc/sys/wait.h.xlls) | wait, waitpid, WNOHANG, WUNTRACED, WCONTINUED |
@@ -507,7 +507,20 @@ from i16 on Darwin arm64 or i32 on Linux arm64 and x86-64. Mask it with
 can match neither constant. Use `@lstat` to examine the final component
 without following a symlink. Compare the masked mode with `&S_IFSOCK`
 and `~info/uid` with `@geteuid()` for a socket owned by the effective user.
-All storage beyond mode and uid is reserved for libc.
+Use `@fstat(%fd, &addr(~held))` for an open descriptor and
+`@fstatat(%dir, %name, &addr(~named), &AT_SYMLINK_NOFOLLOW)` for a relative
+name. Import the flag from `<fcntl.h>` to examine a final symlink itself.
+Pass zero to follow it. After both calls return zero, compare both `dev`
+and `ino` while the descriptor remains open. A later lookup can observe a
+replacement. The link count is available as `nlink`.
+
+| Target | dev | ino | nlink |
+| --- | --- | --- | --- |
+| Darwin arm64 | i32 | i64 | i16 |
+| Linux arm64 | i64 | i64 | i32 |
+| Linux x86-64 | i64 | i64 | i64 |
+
+All remaining storage beyond these fields, mode and uid is reserved for libc.
 
 Resolve relative paths at a directory descriptor with `@mkdirat`, `@openat`,
 `@renameat` and `@unlinkat` (use `&AT_REMOVEDIR` for directories).

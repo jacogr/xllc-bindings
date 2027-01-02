@@ -1,5 +1,5 @@
 {
-  "copyright": "Copyright (c) 2026 xllc contributors",
+  "copyright": "Copyright (c) 2026, 2027 xllc contributors",
   "license": "SPDX-License-Identifier: MIT OR Apache-2.0",
   "required": {
     "dlfcn.h": ["dlopen", "dlsym", "dlerror", "dlclose"],
@@ -25,7 +25,7 @@
     ],
     "locale.h": ["setlocale", "localeconv"],
     "sys/file.h": ["flock"],
-    "sys/stat.h": ["stat", "lstat", "chmod", "umask", "mkdirat", "futimens", "utimensat"],
+    "sys/stat.h": ["stat", "lstat", "fstat", "fstatat", "chmod", "umask", "mkdirat", "futimens", "utimensat"],
     "dirent.h": [
       "opendir", "fdopendir", "dirfd", "readdir", "rewinddir", "telldir", "seekdir", "closedir"
     ],
@@ -115,7 +115,7 @@
       "fputwc", "fputws", "getwc", "getwchar", "putwc", "putwchar", "ungetwc"
     ],
     "sys/stat.h": [
-      "fstat", "fstatat", "fchmod", "fchmodat", "mkdir", "mkfifo", "mkfifoat",
+      "fchmod", "fchmodat", "mkdir", "mkfifo", "mkfifoat",
       "mknod", "mknodat"
     ],
     "dirent.h": ["readdir_r", "scandir", "alphasort"],
@@ -208,7 +208,7 @@
       "INT_MIN", "INT_MAX"
     ],
     "fcntl.h": [
-      "AT_REMOVEDIR", "F_DUPFD", "F_GETFD", "F_SETFD", "F_GETFL", "F_SETFL", "FD_CLOEXEC", "F_DUPFD_CLOEXEC", "O_RDONLY",
+      "AT_SYMLINK_NOFOLLOW", "AT_REMOVEDIR", "F_DUPFD", "F_GETFD", "F_SETFD", "F_GETFL", "F_SETFL", "FD_CLOEXEC", "F_DUPFD_CLOEXEC", "O_RDONLY",
       "O_WRONLY", "O_RDWR", "O_ACCMODE", "O_APPEND", "O_CLOEXEC", "O_CREAT", "O_DSYNC", "O_EXCL",
       "O_DIRECTORY", "O_NOFOLLOW", "O_NOCTTY", "O_NONBLOCK", "O_SYNC", "O_TRUNC", "S_IRUSR", "S_IWUSR",
       "S_IXUSR", "S_IRWXU", "S_IRGRP", "S_IWGRP", "S_IXGRP", "S_IRWXG", "S_IROTH", "S_IWOTH", "S_IXOTH",
